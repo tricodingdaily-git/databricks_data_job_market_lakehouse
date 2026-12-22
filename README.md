@@ -4,21 +4,17 @@ Scheduled live-data lakehouse tracking **Data Engineer, Data Analyst and
 Data QA** job postings (India + remote-global): skills in demand, India city
 demand, companies hiring, new/expired/reposted jobs, trends over time.
 
-"> Status: Phase 3 complete 22 Dec 2026 — bronze + silver notebooks
-> (`notebooks/01_ingest_bronze.py`, `notebooks/02_transform_silver.py`)
-> loaded the Phase 2 landing (38 files + manifest, 257 kept jobs) into
-> Delta: bronze 257 rows, registry 39, silver current 245 canonical
-> active jobs (12 exact identity duplicates removed, mostly Workable /
-> Tiger Analytics repeats; silver DE 73, DA 41, Data QA 3, Other Data
-> 128), 245 NEW events + observations, 762 skill rows, quarantine 0.
-> Rerun proof +0 rows; test-schema proof passed and was dropped.
-> Workflow manual-only, no cron yet (32 Workday sources rate-limited
-> HTTP 429 from the runner; pacing fix planned before scheduling).
-> Phase 4 approved 22 Dec 2026 and building: gold + DQ notebook
-> (`notebooks/03_build_gold_dq.py`, 17 DQ checks, canonical-only,
-> expiry deferred to Phase 5) and AI/BI dashboard spec
-> (`dashboard/`) prepared locally, pending manual run + dashboard
-> build/verification in Databricks. Earlier
+"> Status: Phase 4 complete 22 Dec 2026 — gold + DQ notebook
+> (`notebooks/03_build_gold_dq.py`) built six gold tables for snapshot
+> 2026-12-22 from 245 canonical silver jobs (DE 73, DA 41, Data QA 3,
+> Other Data 128; India 195, global 50, Hyderabad 10), DQ 15 pass /
+> 1 warn (skills coverage 38% no skills) / 1 fail (source completeness
+> 62/102, 32 Workday HTTP 429, non-critical), rerun unchanged.
+> Workspace-only AI/BI dashboard "Live Data Job Market Lakehouse"
+> published with Overview | DE | DA | Data QA | Compare | Pipeline
+> Health pages, KPIs verified (245 / headline 117 / India 195 /
+> Hyderabad 10). Workflow manual-only, no cron yet; next is Phase 2.1
+> Workday pacing fix, then Phase 5 scheduling + expiry. Earlier
 > data proofs: Phase 0d projected 320 kept jobs, all five GO criteria
 > pass. Reports: `phase0b-data-proof-report.md`,
 > `phase0c-gcc-hyderabad-report.md`,
