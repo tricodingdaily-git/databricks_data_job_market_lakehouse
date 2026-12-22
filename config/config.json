@@ -1,0 +1,1380 @@
+{
+ "boards": {
+  "arbeitnow": {
+   "pages": [
+    1,
+    2
+   ],
+   "url": "https://www.arbeitnow.com/api/job-board-api"
+  },
+  "remoteok": {
+   "max_requests_per_run": 1,
+   "url": "https://remoteok.com/api"
+  },
+  "remotive": {
+   "max_requests_per_run": 1,
+   "note": "Phase0b targeted: documented search param (category=data slug unverified); exactly 1 request, no retries beyond fetcher policy",
+   "url": "https://remotive.com/api/remote-jobs?search=data"
+  }
+ },
+ "boards_extra": {
+  "himalayas": {
+   "max_requests_per_run": 1,
+   "note": "Public no-key API; use applicationLink unchanged + visible Himalayas credit; 20/page",
+   "url": "https://himalayas.app/jobs/api/search?q=data&country=IN&sort=recent"
+  },
+  "jobicy": {
+   "max_requests_per_run": 1,
+   "note": "Public no-key API, official docs; credit Jobicy + preserve Jobicy URL; qa-testing/geo=india slugs unverified so not used",
+   "url": "https://jobicy.com/api/jobs?count=100&industry=data-science,engineering&geo=apac,anywhere"
+  }
+ },
+ "city_mapping": {
+  "ahmedabad": "Ahmedabad",
+  "ambattur": "Chennai",
+  "amirpet": "Hyderabad",
+  "bangalore": "Bengaluru",
+  "begumpet": "Hyderabad",
+  "bengaluru": "Bengaluru",
+  "bhopal": "Bhopal",
+  "bhubaneswar": "Bhubaneswar",
+  "bombay": "Mumbai",
+  "chandigarh": "Chandigarh",
+  "chennai": "Chennai",
+  "coimbatore": "Coimbatore",
+  "dehradun": "Dehradun",
+  "delhi": "Delhi NCR",
+  "electronic city": "Bengaluru",
+  "faridabad": "Delhi NCR",
+  "financial district": "Hyderabad",
+  "gachibowli": "Hyderabad",
+  "ghaziabad": "Delhi NCR",
+  "goa": "Goa",
+  "greater noida": "Noida",
+  "guindy": "Chennai",
+  "gurgaon": "Gurugram",
+  "gurugram": "Gurugram",
+  "guwahati": "Guwahati",
+  "hinjewadi": "Pune",
+  "hitec city": "Hyderabad",
+  "hitech city": "Hyderabad",
+  "hyd": "Hyderabad",
+  "hyderabad": "Hyderabad",
+  "indore": "Indore",
+  "jaipur": "Jaipur",
+  "jodhpur": "Jodhpur",
+  "kochi": "Kochi",
+  "kokapet": "Hyderabad",
+  "kolkata": "Kolkata",
+  "kollur": "Hyderabad",
+  "kondapur": "Hyderabad",
+  "kukatpally": "Hyderabad",
+  "lucknow": "Lucknow",
+  "madhapur": "Hyderabad",
+  "madras": "Chennai",
+  "magarpatta": "Pune",
+  "mangalore": "Mangaluru",
+  "mangaluru": "Mangaluru",
+  "miyapur": "Hyderabad",
+  "mohali": "Mohali",
+  "mumbai": "Mumbai",
+  "mysore": "Mysuru",
+  "mysuru": "Mysuru",
+  "nagpur": "Nagpur",
+  "nanakramguda": "Hyderabad",
+  "narsingi": "Hyderabad",
+  "nashik": "Nashik",
+  "navi mumbai": "Mumbai",
+  "new delhi": "Delhi NCR",
+  "new town": "Kolkata",
+  "noida": "Noida",
+  "patna": "Patna",
+  "perungudi": "Chennai",
+  "pocharam": "Hyderabad",
+  "pune": "Pune",
+  "raidurg": "Hyderabad",
+  "raipur": "Raipur",
+  "rajkot": "Rajkot",
+  "ranchi": "Ranchi",
+  "salt lake": "Kolkata",
+  "secunderabad": "Hyderabad",
+  "serilingampally": "Hyderabad",
+  "sholinganallur": "Chennai",
+  "surat": "Surat",
+  "tellapur": "Hyderabad",
+  "thane": "Mumbai",
+  "thiruvananthapuram": "Thiruvananthapuram",
+  "trivandrum": "Thiruvananthapuram",
+  "uppal": "Hyderabad",
+  "vadodara": "Vadodara",
+  "vijayawada": "Vijayawada",
+  "visakhapatnam": "Visakhapatnam",
+  "vizag": "Visakhapatnam",
+  "whitefield": "Bengaluru"
+ },
+ "conditional_roles": {
+  "DA": {
+   "evidence_any": [
+    "sql",
+    "dashboard",
+    "reporting",
+    "analytics",
+    "business intelligence",
+    "tableau",
+    "power bi"
+   ],
+   "title_any": [
+    "business analyst",
+    "research analyst",
+    "business intelligence consultant"
+   ]
+  },
+  "DE": {
+   "evidence_any": [
+    "data platform",
+    "data pipeline",
+    "data infrastructure",
+    "etl",
+    "spark",
+    "databricks",
+    "data engineering"
+   ],
+   "evidence_scope": "title",
+   "title_any": [
+    "software engineer",
+    "backend engineer",
+    "platform engineer",
+    "software developer"
+   ]
+  },
+  "Data QA": {
+   "evidence_any": [
+    "data",
+    "etl",
+    "sql",
+    "warehouse",
+    "pipeline"
+   ],
+   "evidence_scope": "title",
+   "title_any": [
+    "qa engineer",
+    "test engineer",
+    "automation qa",
+    "quality assurance engineer",
+    "sdet",
+    "quality engineer",
+    "test lead",
+    "qa lead",
+    "automation engineer"
+   ]
+  }
+ },
+ "exclusion_titles": [
+  "product manager",
+  "program manager",
+  "project manager",
+  "solutions architect",
+  "solution architect",
+  "sales engineer",
+  "account executive",
+  "account manager",
+  "recruiter",
+  "talent acquisition",
+  "customer support",
+  "support engineer",
+  "technical support",
+  "customer success",
+  "business development",
+  "pre sales",
+  "presales",
+  "marketing manager",
+  "content writer",
+  "graphic designer",
+  "data entry",
+  "back office",
+  "telecaller",
+  "field sales",
+  "learning and development",
+  "learning & development",
+  "talent acquisition partner",
+  "human resources",
+  "hr business partner"
+ ],
+ "india_remote_keywords": [
+  "remote - india",
+  "remote india",
+  "india remote",
+  "remote, india",
+  "in remote india",
+  "india (remote)",
+  "remote (india)",
+  "worldwide",
+  "global remote",
+  "apac",
+  "asia pacific",
+  "anywhere"
+ ],
+ "phase": "0c",
+ "phase0c_blocked": [
+  {
+   "checked": 27,
+   "group": "gcc_bfsi",
+   "note": "26 blocked: Workday ~18, Oracle 4, Taleo 1, SuccessFactors 2, Radancy 1 (Visa SR only)",
+   "public_ats": 1
+  },
+  {
+   "checked": 41,
+   "group": "gcc_tech",
+   "note": "ServiceNow SR only; rest Workday/Oracle/SF/iCIMS/Eightfold/Avature/custom; Intuit SR stale",
+   "public_ats": 1
+  },
+  {
+   "checked": 56,
+   "group": "gcc_pharma_industrial",
+   "note": "Bosch SR only (Hyd thin); ~30 Workday, Oracle/Taleo/SF/Eightfold/Avature rest",
+   "public_ats": 1
+  },
+  {
+   "checked": 36,
+   "group": "consultancy_it_services",
+   "note": "Endava/SopraSteria/Tietoevry SR, CI&T Lever (no India), GenpactIT segment; Big4/Indian IT majors blocked Workday/SF/Taleo/Oracle/iCIMS/Avature/own",
+   "public_ats": 5
+  },
+  {
+   "checked": 40,
+   "group": "consultancy_data_bpo",
+   "note": "Tiger Analytics Workable, TTEC Lever confident Hyd; rest blocked/legacy/empty",
+   "public_ats": 2
+  },
+  {
+   "note": "No public API for reading job listings; Job Posting API partner-only posting into LinkedIn, closed to new partners; User Agreement 8.2 prohibits scrapers/crawlers. No scraping/guest endpoints/browser automation/third-party scrapers. Alternative later: user job-alert emails from own mailbox (user decision).",
+   "source": "LinkedIn",
+   "status": "ruled_out"
+  },
+  {
+   "note": "api/apply/v2/jobs returned 403 Not authorized for PCSX on test; stopped, no bypass",
+   "portal": "Qualcomm Eightfold",
+   "status": "blocked_403"
+  }
+ ],
+ "role_keywords": {
+  "DA": [
+   "analytics analyst",
+   "analytics consultant",
+   "analytics head",
+   "analytics lead",
+   "analytics manager",
+   "bi analyst",
+   "bi developer",
+   "bi engineer",
+   "business intelligence",
+   "business intelligence analyst",
+   "business intelligence developer",
+   "business intelligence engineer",
+   "data analyst",
+   "data analytics",
+   "data analytics lead",
+   "data analytics manager",
+   "data management analyst",
+   "data visualization analyst",
+   "decision analyst",
+   "financial data analyst",
+   "growth analyst",
+   "healthcare data analyst",
+   "insights analyst",
+   "manager analytics",
+   "marketing analyst",
+   "mis analyst",
+   "mis executive",
+   "power bi developer",
+   "product analyst",
+   "reporting analyst",
+   "reporting developer",
+   "reporting lead",
+   "reporting manager",
+   "risk analyst",
+   "senior analyst data",
+   "tableau developer"
+  ],
+  "DE": [
+   "analytics engineer",
+   "big data developer",
+   "big data engineer",
+   "data engineer",
+   "data engineering",
+   "data infrastructure",
+   "data infrastructure engineer",
+   "data ingestion engineer",
+   "data integration engineer",
+   "data migration engineer",
+   "data pipeline engineer",
+   "data platform",
+   "data platform engineer",
+   "data specialist",
+   "data warehouse engineer",
+   "data warehousing engineer",
+   "database engineer",
+   "databricks developer",
+   "databricks engineer",
+   "dataops engineer",
+   "dbt engineer",
+   "etl developer",
+   "etl engineer",
+   "etl lead",
+   "hadoop developer",
+   "hadoop engineer",
+   "informatica developer",
+   "kafka engineer",
+   "lakehouse engineer",
+   "lead data engineer",
+   "pyspark developer",
+   "pyspark engineer",
+   "real time data engineer",
+   "snowflake developer",
+   "snowflake engineer",
+   "software engineer data infrastructure",
+   "software engineer data platform",
+   "spark developer",
+   "spark engineer",
+   "ssis developer",
+   "streaming data engineer",
+   "talend developer"
+  ],
+  "Data QA": [
+   "bi tester",
+   "data qa",
+   "data quality",
+   "data quality analyst",
+   "data quality engineer",
+   "data quality lead",
+   "data quality tester",
+   "data tester",
+   "data validation analyst",
+   "data validation engineer",
+   "data warehouse tester",
+   "database tester",
+   "dwh tester",
+   "etl qa",
+   "etl test engineer",
+   "etl test lead",
+   "etl tester",
+   "qa data",
+   "qa data engineer",
+   "qa lead data",
+   "quality analyst data",
+   "test lead data"
+  ],
+  "Other Data": [
+   "ai engineer",
+   "applied scientist",
+   "data architect",
+   "data governance",
+   "data governance analyst",
+   "data science",
+   "data scientist",
+   "data steward",
+   "database administrator",
+   "decision scientist",
+   "machine learning",
+   "machine learning engineer",
+   "ml engineer",
+   "ml scientist",
+   "research scientist data"
+  ]
+ },
+ "skills": [
+  "SQL",
+  "Python",
+  "PySpark",
+  "Spark",
+  "Databricks",
+  "Delta Lake",
+  "Airflow",
+  "dbt",
+  "Kafka",
+  "Snowflake",
+  "BigQuery",
+  "Redshift",
+  "AWS",
+  "Azure",
+  "GCP",
+  "ETL",
+  "ELT",
+  "Data Modeling",
+  "Hadoop",
+  "Hive",
+  "Scala",
+  "Java",
+  "Terraform",
+  "CI/CD",
+  "Excel",
+  "Tableau",
+  "Power BI",
+  "R",
+  "Looker",
+  "Statistics",
+  "A/B Testing",
+  "Google Sheets",
+  "VBA",
+  "ETL Testing",
+  "Data Validation",
+  "PyTest",
+  "Selenium",
+  "API Testing",
+  "Postman",
+  "Great Expectations",
+  "Reconciliation",
+  "JIRA",
+  "Test Automation",
+  "Manual Testing"
+ ],
+ "taxonomy_version": "v2.1-phase0b-precision",
+ "user_agent": "TricodingDaily-JobMarketLakehouse/1.0 (portfolio project; contact via github.com/tricodingdaily-git)",
+ "watchlist_unverified_skipped": [
+  {
+   "company": "Postman",
+   "note": "Greenhouse token postman evidenced in listings but Phase0 live API 404; excluded until board re-verified"
+  },
+  {
+   "company": "BrowserStack",
+   "note": "Now Workday (browserstack.wd3.myworkdayjobs.com); Greenhouse stale; skip v1"
+  },
+  {
+   "company": "MoEngage",
+   "note": "Now Kula (careers.kula.ai/moengage); no Kula adapter in Phase0b scope"
+  },
+  {
+   "company": "Whatfix",
+   "note": "Trakstar Hire whatfix101; no Trakstar adapter in Phase0b scope"
+  },
+  {
+   "company": "Flipkart",
+   "note": "TurboHire custom JS portal; no public JSON contract verified"
+  },
+  {
+   "company": "Chargebee",
+   "note": "LinkedIn/custom only; no employer feed evidenced"
+  },
+  {
+   "company": "CleverTap",
+   "note": "JS-embedded careers; provider/token not exposed"
+  },
+  {
+   "company": "Darwinbox",
+   "note": "First-party dynamic portal; unverified"
+  },
+  {
+   "company": "Zomato",
+   "note": "SmartRecruiters Zomato1 stale feed; do not seed"
+  },
+  {
+   "company": "Dream11",
+   "note": "Provider/token not evidenced"
+  },
+  {
+   "company": "Fractal/Perfios/LeadSquared/BigBasket/Jupiter/Cashfree/Practo/Icertis/Atlassian/Quantiphi/Salesforce/Adobe/MathCo",
+   "note": "Non-target ATS evidenced (Workday/Darwinbox/Keka/Kula/Trakstar/Taleo/iCIMS/PeopleStrong) or aggregator-only"
+  },
+  {
+   "company": "Zerodha/Upstox/Intuit/EPAM/Persistent/Zoho/Target/Walmart/Optum/PayPal/banks",
+   "note": "Own careers site; no target ATS token evidenced"
+  },
+  {
+   "company": "Gupshup/Navi/Tiger Analytics/LatentView/Coforge/Udaan/Policybazaar/KreditBee/Pine Labs/BharatPe/Angel One/Zepto/Blinkit/Nykaa/Shiprocket/Clear",
+   "note": "India hiring exists but provider/token unverified or third-party claims conflict"
+  },
+  {
+   "company": "Tesco/Delhivery/Cars24",
+   "note": "SmartRecruiters tokens evidenced but stale/empty/low currency; borderline, not seeded"
+  }
+ ],
+ "watchlist_verified": [
+  {
+   "ats": "greenhouse",
+   "company": "Databricks",
+   "token": "databricks",
+   "verification": "Phase0 live 200; job-boards.greenhouse.io/databricks"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "MongoDB",
+   "token": "mongodb",
+   "verification": "Phase0 live 200"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Datadog",
+   "token": "datadog",
+   "verification": "Phase0 live 200"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Elastic",
+   "token": "elastic",
+   "verification": "Phase0 live 200"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Razorpay",
+   "token": "razorpaysoftwareprivatelimited",
+   "verification": "Phase0 live 200"
+  },
+  {
+   "ats": "ashby",
+   "company": "Snowflake",
+   "token": "snowflake",
+   "verification": "Phase0 live 200; jobs.ashbyhq.com/snowflake"
+  },
+  {
+   "ats": "lever",
+   "company": "Meesho",
+   "token": "meesho",
+   "verification": "Phase0 live 200; jobs.lever.co/meesho"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "PhonePe",
+   "token": "PHONEPELIMITED",
+   "verification": "careers.smartrecruiters.com/PHONEPELIMITED (117 Bengaluru jobs in snippet)"
+  },
+  {
+   "ats": "ashby",
+   "company": "Confluent",
+   "token": "confluent",
+   "verification": "registry Ashby board confluent + Ashby application evidence; medium confidence"
+  },
+  {
+   "ats": "lever",
+   "company": "CRED",
+   "token": "cred",
+   "verification": "jobs.lever.co/cred/<posting> direct"
+  },
+  {
+   "ats": "greenhouse_eu",
+   "company": "Groww",
+   "token": "groww",
+   "verification": "job-boards.eu.greenhouse.io/groww/jobs/<id> direct"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Freshworks",
+   "token": "Freshworks",
+   "verification": "jobs.smartrecruiters.com/Freshworks/<posting> direct"
+  },
+  {
+   "ats": "rippling",
+   "company": "ThoughtSpot",
+   "token": "thoughtspot",
+   "verification": "ats.rippling.com/thoughtspot/jobs/<id> direct; EXPERIMENTAL adapter, no official public contract"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Swiggy",
+   "token": "SWIGGY",
+   "verification": "jobs.smartrecruiters.com/SWIGGY/<posting> direct"
+  },
+  {
+   "ats": "workable",
+   "company": "Innovaccer",
+   "token": "innovaccer-analytics",
+   "verification": "apply.workable.com/innovaccer-analytics/j/... direct, Noida"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Sigmoid",
+   "token": "sigmoid",
+   "verification": "job-boards.greenhouse.io/sigmoid/jobs/<id>; 47 jobs Bengaluru-heavy"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "InMobi",
+   "token": "inmobi",
+   "verification": "job-boards.greenhouse.io/inmobi; 55 jobs Bangalore-heavy"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "HighRadius",
+   "token": "highradius",
+   "verification": "greenhouse embed for=highradius; Hyderabad roles"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Druva",
+   "token": "Druva",
+   "verification": "greenhouse embed for=Druva; Pune/Hyderabad (case as evidenced)"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Nagarro",
+   "token": "nagarro1",
+   "verification": "jobs.smartrecruiters.com/nagarro1/<senior-data-engineer> direct"
+  },
+  {
+   "ats": "lever",
+   "company": "Mindtickle",
+   "token": "mindtickle",
+   "verification": "jobs.lever.co/mindtickle; Pune/Bengaluru"
+  },
+  {
+   "ats": "lever",
+   "company": "Paytm",
+   "token": "paytm",
+   "verification": "jobs.lever.co/paytm; India board"
+  },
+  {
+   "ats": "ashby",
+   "company": "Thoughtworks",
+   "token": "thoughtworks",
+   "verification": "jobs.ashbyhq.com/thoughtworks direct; India coverage to validate"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Tredence",
+   "token": "TredenceAnalytic",
+   "verification": "jobs.smartrecruiters.com/TredenceAnalytic/<data-engineer>; medium"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Myntra",
+   "token": "myntra",
+   "verification": "job-boards.greenhouse.io/myntra/jobs/<id> quoted in snippets; medium"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "NoBroker",
+   "token": "nobroker",
+   "verification": "careers.smartrecruiters.com/nobroker direct; low volume"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Capco",
+   "token": "capco",
+   "verification": "job-boards.greenhouse.io/capco?keyword=india; many India BA/data roles"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Karya",
+   "token": "karya",
+   "verification": "job-boards.greenhouse.io/karya; Bengaluru Data Engineer/Architect in snippet"
+  },
+  {
+   "ats": "lever",
+   "company": "Brillio",
+   "token": "brillio-2",
+   "verification": "jobs.lever.co/brillio-2; many Bangalore data roles in snippet"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Sutherland",
+   "token": "sutherland",
+   "verification": "careers.smartrecruiters.com/sutherland; Bengaluru/Hyderabad data roles"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Nielsen",
+   "token": "TheNielsenCompany",
+   "verification": "careers.smartrecruiters.com/TheNielsenCompany; Bengaluru data roles"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "WNS",
+   "token": "WNSGlobalServices144",
+   "verification": "careers.smartrecruiters.com/WNSGlobalServices144; India analytics roles"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Western Digital",
+   "token": "WesternDigital",
+   "verification": "careers.smartrecruiters.com/WesternDigital; Bengaluru data roles"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Datazymes",
+   "token": "Datazymes",
+   "verification": "careers.smartrecruiters.com/Datazymes; Bengaluru data roles"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "EVERSANA",
+   "token": "EVERSANA1",
+   "verification": "careers.smartrecruiters.com/EVERSANA1; Pune/Bengaluru data roles"
+  },
+  {
+   "ats": "workable",
+   "company": "Two95 International",
+   "token": "two95-international-inc-3",
+   "verification": "apply.workable.com/two95-international-inc-3/j/<id> Senior QA Engineer-Data Bengaluru remote"
+  },
+  {
+   "ats": "workable",
+   "company": "Zyte",
+   "token": "zyte",
+   "verification": "apply.workable.com/zyte Data QA Engineer Bengaluru remote in snippet"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Visa",
+   "company_type": "gcc",
+   "source_type": "ats_board",
+   "token": "Visa",
+   "verification": "jobs.smartrecruiters.com/Visa/<id> direct"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "ServiceNow",
+   "company_type": "gcc",
+   "source_type": "ats_board",
+   "token": "ServiceNow",
+   "verification": "jobs.smartrecruiters.com/ServiceNow/<id>; Hyderabad roles"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Bosch",
+   "company_type": "gcc",
+   "source_type": "ats_board",
+   "token": "BoschGroup",
+   "verification": "jobs.smartrecruiters.com/BoschGroup/<id>; Hyderabad thin"
+  },
+  {
+   "ats": "workable",
+   "company": "Tiger Analytics",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "tiger-analytics",
+   "verification": "apply.workable.com/tiger-analytics/j/... Hyderabad hybrid roles"
+  },
+  {
+   "ats": "lever",
+   "company": "TTEC Digital",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "ttecdigital",
+   "verification": "jobs.lever.co/ttecdigital Hyderabad Sr Data Engineer"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Endava",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "endava",
+   "verification": "jobs.smartrecruiters.com/endava/<id> India hiring"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Sopra Steria",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "SopraSteria1",
+   "verification": "jobs.smartrecruiters.com/SopraSteria1/<id> current"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Tietoevry",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "tieto2",
+   "verification": "jobs.smartrecruiters.com/tieto2 Bengaluru"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Genpact",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "GenpactIT",
+   "verification": "jobs.smartrecruiters.com/GenpactIT/<id> IT segment board, coverage check"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Ugam",
+   "company_type": "consultancy",
+   "source_type": "ats_board",
+   "token": "UgamSolutions1",
+   "verification": "single posting evidenced; legacy test"
+  },
+  {
+   "ats": "workday",
+   "company": "Wells Fargo",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "WellsFargoJobs",
+   "source_type": "company_portal",
+   "tenant": "wf",
+   "verification": "wf.wd1.myworkdayjobs.com/WellsFargoJobs Hyderabad 34",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "State Street",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "Global",
+   "source_type": "company_portal",
+   "tenant": "statestreet",
+   "verification": "statestreet.wd1.../Global/job/... Hyderabad",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Invesco",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "IVZ",
+   "source_type": "company_portal",
+   "tenant": "invesco",
+   "verification": "invesco.wd1.../IVZ/job/Hyderabad-Telangana/...",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Broadridge",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "Careers",
+   "source_type": "company_portal",
+   "tenant": "broadridge",
+   "verification": "broadridge.wd5.../Careers Hyderabad Hi-Tec City",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "FactSet",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "FactSetCareers",
+   "source_type": "company_portal",
+   "tenant": "factset",
+   "verification": "factset.wd108.../FactSetCareers Hyderabad",
+   "wd": "wd108"
+  },
+  {
+   "ats": "workday",
+   "company": "S&P Global",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "SPGI_Careers",
+   "source_type": "company_portal",
+   "tenant": "spgi",
+   "verification": "spgi.wd5.../SPGI_Careers/job/Hyderabad-Telangana/...",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "Thomson Reuters",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "External_Career_Site",
+   "source_type": "company_portal",
+   "tenant": "thomsonreuters",
+   "verification": "thomsonreuters.wd5.../External_Career_Site Hyderabad 11",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "PayPal",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "jobs",
+   "source_type": "company_portal",
+   "tenant": "paypal",
+   "verification": "paypal.wd1.../en-US/jobs/job/... Hyderabad data roles",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Mastercard",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "CorporateCareers",
+   "source_type": "company_portal",
+   "tenant": "mastercard",
+   "verification": "mastercard.wd1.../CorporateCareers Hyderabad Data Engineer",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Salesforce",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "External_Career_Site",
+   "source_type": "company_portal",
+   "tenant": "salesforce",
+   "verification": "salesforce.wd12.../External_Career_Site/job/India---Hyderabad/...",
+   "wd": "wd12"
+  },
+  {
+   "ats": "workday",
+   "company": "Intel",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "External",
+   "source_type": "company_portal",
+   "tenant": "intel",
+   "verification": "intel.wd1.../External Hyderabad design",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Micron",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "External",
+   "source_type": "company_portal",
+   "tenant": "micron",
+   "verification": "micron.wd1.../External/job/... Hyderabad",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Marvell",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "marvellcareers",
+   "source_type": "company_portal",
+   "tenant": "marvell",
+   "verification": "marvell.wd1.../marvellcareers/job/hyderabad/...",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Broadcom",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "External_Career",
+   "source_type": "company_portal",
+   "tenant": "broadcom",
+   "verification": "broadcom.wd1.../External_Career/job/IND-Hyderabad-...",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Cadence",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "addl_jobs",
+   "source_type": "company_portal",
+   "tenant": "cadence",
+   "verification": "cadence.wd1.../addl_jobs Hyderabad postings",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "Trimble",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "TrimbleCareers",
+   "source_type": "company_portal",
+   "tenant": "trimble",
+   "verification": "trimble.wd1.../TrimbleCareers",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "AVEVA",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "AVEVA_careers",
+   "source_type": "company_portal",
+   "tenant": "aveva",
+   "verification": "aveva.wd3.../AVEVA_careers Hyderabad",
+   "wd": "wd3"
+  },
+  {
+   "ats": "workday",
+   "company": "Samsung",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "Samsung_Careers",
+   "source_type": "company_portal",
+   "tenant": "sec",
+   "verification": "sec.wd3.../Samsung_Careers",
+   "wd": "wd3"
+  },
+  {
+   "ats": "workday",
+   "company": "Verizon",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "verizon-careers",
+   "source_type": "company_portal",
+   "tenant": "verizon",
+   "verification": "verizon.wd12.../verizon-careers/job/Hyderabad-India/...",
+   "wd": "wd12"
+  },
+  {
+   "ats": "workday",
+   "company": "GSK",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "GSKCareers",
+   "source_type": "company_portal",
+   "tenant": "gsk",
+   "verification": "gsk.wd5.../GSKCareers Hyderabad",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "AstraZeneca",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "Careers",
+   "source_type": "company_portal",
+   "tenant": "astrazeneca",
+   "verification": "astrazeneca.wd3.../Careers",
+   "wd": "wd3"
+  },
+  {
+   "ats": "workday",
+   "company": "Danaher",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "DanaherJobs",
+   "source_type": "company_portal",
+   "tenant": "danaher",
+   "verification": "danaher.wd1.../DanaherJobs",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "GE HealthCare",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "GEHC_ExternalSite",
+   "source_type": "company_portal",
+   "tenant": "gehc",
+   "verification": "gehc.wd5.../GEHC_ExternalSite",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "Airbus",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "Airbus",
+   "source_type": "company_portal",
+   "tenant": "ag",
+   "verification": "ag.wd3.../Airbus",
+   "wd": "wd3"
+  },
+  {
+   "ats": "workday",
+   "company": "ABB",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "External_Career_Page",
+   "source_type": "company_portal",
+   "tenant": "abb",
+   "verification": "abb.wd3.../External_Career_Page Hyderabad",
+   "wd": "wd3"
+  },
+  {
+   "ats": "workday",
+   "company": "Hitachi",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "hitachi",
+   "source_type": "company_portal",
+   "tenant": "hitachi",
+   "verification": "hitachi.wd1.../hitachi Hyderabad roles",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "DuPont",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "jobs",
+   "source_type": "company_portal",
+   "tenant": "dupont",
+   "verification": "dupont.wd5.../jobs Hyderabad 14/16 India",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "Agilent",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "Agilent_Careers",
+   "source_type": "company_portal",
+   "tenant": "agilent",
+   "verification": "agilent.wd5.../Agilent_Careers Hyderabad",
+   "wd": "wd5"
+  },
+  {
+   "ats": "workday",
+   "company": "Stryker",
+   "company_type": "gcc",
+   "portal_platform": "workday",
+   "site": "StrykerCareers",
+   "source_type": "company_portal",
+   "tenant": "stryker",
+   "verification": "stryker.wd1.../StrykerCareers",
+   "wd": "wd1"
+  },
+  {
+   "ats": "workday",
+   "company": "PwC",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "crm_experienced_careers_site",
+   "source_type": "company_portal",
+   "tenant": "pwc",
+   "verification": "pwc.wd3.../crm_experienced_careers_site Hyderabad 285 openings snippet",
+   "wd": "wd3"
+  },
+  {
+   "ats": "oracle",
+   "company": "Oracle",
+   "company_type": "gcc",
+   "host": "eeho.fa.us2.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "jobsearch",
+   "source_type": "company_portal",
+   "verification": "eeho.fa.us2.../sites/jobsearch Hyderabad 28"
+  },
+  {
+   "ats": "oracle",
+   "company": "Goldman Sachs",
+   "company_type": "gcc",
+   "host": "hdpc.fa.us2.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "jobsearch",
+   "source_type": "company_portal",
+   "verification": "hdpc.fa.us2.../sites/jobsearch Hyderabad 21"
+  },
+  {
+   "ats": "oracle",
+   "company": "Emerson",
+   "company_type": "gcc",
+   "host": "hdjq.fa.us2.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "CX_1",
+   "source_type": "company_portal",
+   "verification": "hdjq.fa.us2.../sites/CX_1 Hyderabad"
+  },
+  {
+   "ats": "oracle",
+   "company": "Texas Instruments",
+   "company_type": "gcc",
+   "host": "edbz.fa.us2.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "CX",
+   "source_type": "company_portal",
+   "verification": "edbz.fa.us2.../sites/CX/job/..."
+  },
+  {
+   "ats": "oracle",
+   "company": "Dell",
+   "company_type": "gcc",
+   "host": "iawmqy.fa.ocs.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "careers",
+   "source_type": "company_portal",
+   "verification": "iawmqy.fa.ocs.../sites/careers"
+  },
+  {
+   "ats": "eightfold",
+   "company": "HSBC",
+   "company_type": "gcc",
+   "domain": "hsbc.com",
+   "host": "hsbc.eightfold.ai",
+   "portal_platform": "eightfold",
+   "source_type": "company_portal",
+   "verification": "hsbc.eightfold.ai/careers?domain=hsbc.com Hyderabad roles"
+  },
+  {
+   "ats": "eightfold",
+   "company": "Bristol Myers Squibb",
+   "company_type": "gcc",
+   "domain": "bms.com",
+   "host": "bms.eightfold.ai",
+   "portal_platform": "eightfold",
+   "source_type": "company_portal",
+   "verification": "bms.eightfold.ai/careers Hyderabad hub; domain param to validate live"
+  },
+  {
+   "ats": "eightfold",
+   "company": "BCG",
+   "company_type": "consultancy",
+   "domain": "bcg.com",
+   "host": "bcg.eightfold.ai",
+   "portal_platform": "eightfold",
+   "source_type": "company_portal",
+   "verification": "bcg.eightfold.ai candidate portal; Hyderabad office; domain param to validate"
+  },
+  {
+   "ats": "workday",
+   "company": "Accenture",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "AccentureCareers",
+   "source_type": "company_portal",
+   "tenant": "accenture",
+   "wd": "wd103",
+   "verification": "Phase0d live 200, 42 kept Hyderabad"
+  },
+  {
+   "ats": "workday",
+   "company": "DXC Technology",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "dxcjobs",
+   "source_type": "company_portal",
+   "tenant": "dxctechnology",
+   "wd": "wd1",
+   "verification": "Phase0d live 200, 5 kept"
+  },
+  {
+   "ats": "workday",
+   "company": "Temenos",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "Temenoscareers",
+   "source_type": "company_portal",
+   "tenant": "temenos",
+   "wd": "wd103",
+   "verification": "Phase0d live 200, 0 kept"
+  },
+  {
+   "ats": "workday",
+   "company": "Finastra",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "FINC",
+   "source_type": "company_portal",
+   "tenant": "finastra",
+   "wd": "wd3",
+   "verification": "Phase0d live 200, 2 kept"
+  },
+  {
+   "ats": "workday",
+   "company": "FIS",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "SearchJobs",
+   "source_type": "company_portal",
+   "tenant": "fis",
+   "wd": "wd5",
+   "verification": "Phase0d live 200, 2 kept"
+  },
+  {
+   "ats": "workday",
+   "company": "Fiserv",
+   "company_type": "consultancy",
+   "portal_platform": "workday",
+   "site": "EXT",
+   "source_type": "company_portal",
+   "tenant": "fiserv",
+   "wd": "wd5",
+   "verification": "Phase0d live 200, 0 kept"
+  },
+  {
+   "ats": "oracle",
+   "company": "EXL",
+   "company_type": "consultancy",
+   "host": "fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "CX_2",
+   "source_type": "company_portal",
+   "verification": "Phase0d live 200, 2 kept"
+  },
+  {
+   "ats": "oracle",
+   "company": "Zensar",
+   "company_type": "consultancy",
+   "host": "fa-etvl-saasfaprod1.fa.ocs.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "CX_1",
+   "source_type": "company_portal",
+   "verification": "Phase0d live 200, 10 kept incl 1 Data QA Pune"
+  },
+  {
+   "ats": "oracle",
+   "company": "Hexaware",
+   "company_type": "consultancy",
+   "host": "fa-etqo-saasfaprod1.fa.ocs.oraclecloud.com",
+   "portal_platform": "oracle_recruiting",
+   "site": "CX",
+   "source_type": "company_portal",
+   "verification": "Phase0d live 200, 0 kept taxonomy"
+  },
+  {
+   "ats": "greenhouse",
+   "company": "Stripe",
+   "company_type": "consultancy",
+   "token": "stripe",
+   "verification": "Phase0d live 200, 731 scanned 3 kept India"
+  },
+  {
+   "ats": "smartrecruiters",
+   "company": "Wise",
+   "company_type": "consultancy",
+   "token": "wise",
+   "verification": "Phase0d live 200 country=in 25 scanned 0 kept"
+  }
+ ],
+ "phase0d_blocked": [
+  {
+   "company": "Cognizant",
+   "platform": "Beamery/Phenom front + Oracle Taleo",
+   "status": "blocked_403_cloudflare_challenge_stopped"
+  },
+  {
+   "company": "Wipro",
+   "platform": "SAP SuccessFactors RMK careers.wipro.com CompanyId wiprolimitP2",
+   "status": "robots_disallow_services_search_not_called"
+  },
+  {
+   "company": "Capgemini",
+   "platform": "SuccessFactors RMK + cg-jobstream-api",
+   "status": "jobstream_api_timeout_x4_unverified; SF services robots-disallowed"
+  },
+  {
+   "group": "successfactors_rmk",
+   "companies": [
+    "EY",
+    "NTT DATA",
+    "Atos",
+    "Firstsource",
+    "HCLTech",
+    "Birlasoft",
+    "Mastek"
+   ],
+   "status": "SF POST /services/recruiting/v1/jobs timed out or not attempted; check robots per tenant before any scheduled use"
+  },
+  {
+   "group": "custom_login_403",
+   "companies": [
+    "Infosys",
+    "TCS",
+    "Virtusa",
+    "KPIT",
+    "LTIMindtree",
+    "Mphasis",
+    "L&T Technology Services"
+   ],
+   "status": "403/login/captcha/timeout stopped"
+  },
+  {
+   "group": "js_widget_unverified",
+   "companies": [
+    "Persistent",
+    "Coforge",
+    "Cyient",
+    "Tech Mahindra",
+    "IBM",
+    "EPAM",
+    "Globant",
+    "CGI",
+    "Publicis Sapient",
+    "Deloitte",
+    "KPMG"
+   ],
+   "status": "Zwayam/RippleHire/iCIMS/Avature/Taleo/custom contract unverified"
+  },
+  {
+   "company": "Sonata Software",
+   "platform": "Darwinbox sonataone.darwinbox.in embedded JSON",
+   "status": "fetchable evidence 4 kept Hyd2; adapter not built yet"
+  }
+ ]
+}
