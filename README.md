@@ -4,14 +4,16 @@ Scheduled live-data lakehouse tracking **Data Engineer, Data Analyst and
 Data QA** job postings (India + remote-global): skills in demand, India city
 demand, companies hiring, new/expired/reposted jobs, trends over time.
 
-> Status: Phase 0d done 22 Dec 2026 — projected 320 kept jobs (279
-> fingerprint-unique; DE 133, DA 43, Data QA 5, Other Data 139;
-> India + remote-India 276, Hyderabad 73 requisitions / 32 unique);
-> **all five GO criteria pass**. Phase 1 complete 22 Dec 2026 (public
-> repo + `data_job_market.jobs` catalog/schema/`landing` volume + 15
-> empty Delta tables, workflow manual-only). Phase 2 approved 22 Dec
-> 2026: upload code + one manual fetch to the Volume, no cron (schedule
-> is a separate approval). Reports: `phase0b-data-proof-report.md`,
+"> Status: Phase 2 complete 22 Dec 2026 — one manual GitHub Actions fetch
+> landed 38 per-source files + manifest (257 kept jobs: DE 75, DA 41,
+> Data QA 4, Other Data 137) in the UC Volume; workflow manual-only, no
+> cron yet (32 Workday sources rate-limited HTTP 429 from the runner;
+> pacing fix planned before scheduling). Phase 3 approved 22 Dec 2026:
+> bronze + silver notebooks (`notebooks/01_ingest_bronze.py`,
+> `notebooks/02_transform_silver.py`) built and locally tested, pending
+> first manual run + rerun idempotency proof in Databricks. Earlier
+> data proofs: Phase 0d projected 320 kept jobs, all five GO criteria
+> pass. Reports: `phase0b-data-proof-report.md`,
 > `phase0c-gcc-hyderabad-report.md`,
 > `phase0d-it-services-portals-report.md` in the goal files folder.
 
