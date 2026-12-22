@@ -1,0 +1,37 @@
+name: fetch-jobs
+
+# Phase 1: manual only. Schedule is enabled in Phase 2 after the first
+# manual fetch lands files in the Databricks Volume and is verified.
+on:
+  workflow_dispatch: {}
+  # schedule:
+  #   - cron: "35 18,0,6,12 * * *"  # 00:05/06:05/12:05/18:05 IST (UTC+5:30)
+
+concurrency:
+  group: fetch-jobs
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Fetch jobs (dry-run in Phase 1; upload added in Phase 2)
+        run: python fetcher/fetch_jobs.py --dry-run --out out
+      - name: Upload manifest artifact (audit copy)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fetch-manifest-${{ github.run_id }}
+          path: out/_manifest.json
+          retention-days: 30
+          if-no-files-found: ignore
