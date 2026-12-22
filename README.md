@@ -13,8 +13,14 @@ demand, companies hiring, new/expired/reposted jobs, trends over time.
 > Workspace-only AI/BI dashboard "Live Data Job Market Lakehouse"
 > published with Overview | DE | DA | Data QA | Compare | Pipeline
 > Health pages, KPIs verified (245 / headline 117 / India 195 /
-> Hyderabad 10). Workflow manual-only, no cron yet; next is Phase 2.1
-> Workday pacing fix, then Phase 5 scheduling + expiry. Earlier
+> Hyderabad 10). Workflow manual-only, no cron yet. Phase 2.1
+> approved 22 Dec 2026 and building: Workday pacing fix (watchlist
+> interleaved so no two Workday tenants run back-to-back, 5s Workday
+> pacing, 429/5xx retry honouring Retry-After, circuit breaker
+> deferring remaining Workday tenants honestly in the manifest);
+> one manual proof run pending (gates: Workday ≥30/36, source
+> completeness ≥85%, cron still off, tables untouched by the proof),
+> then Phase 5 scheduling + expiry. Earlier
 > data proofs: Phase 0d projected 320 kept jobs, all five GO criteria
 > pass. Reports: `phase0b-data-proof-report.md`,
 > `phase0c-gcc-hyderabad-report.md`,

@@ -11,7 +11,7 @@ environment only (never logged, never in code).
 Polite: honest UA, timeouts, retry only 429/5xx respecting Retry-After,
 pause between requests, partial source failure does not fail the run.
 """
-import argparse, hashlib, html, json, os, re, sys, time
+import argparse, hashlib, html, json, os, random, re, sys, time
 import urllib.error, urllib.parse, urllib.request
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -442,22 +442,80 @@ def enrich_details(entry, jobs, cfg, pause, budget=None):
 
 # ---------- company-portal adapters (Phase 0c: GCC + consultancies) ----------
 # Public, unauthenticated endpoints the portals themselves call. Honest UA,
-# metadata + link-back only (no description republication), stop on 403/429.
-def _post_json(url, body, cfg, timeout=30):
+# metadata + link-back only (no description republication). 403 stops that
+# source immediately (no bypass); 429/5xx on the Workday POST path retries
+# with backoff (Phase 2.1), then the circuit breaker in fetch_all defers
+# the remaining Workday tenants rather than hammering.
+WORKDAY_PAUSE_SECONDS = 5.0
+WORKDAY_RETRY_BASE_WAITS = (10, 30)  # seconds, before Retry-After/cap/jitter
+WORKDAY_RETRY_WAIT_CAP = 60
+CIRCUIT_BREAKER_THRESHOLD = 5   # consecutive Workday 429s (after retries)
+CIRCUIT_BREAKER_PAUSE = 60      # one pause, then one probationary tenant
+
+
+def _retry_after_seconds(headers):
+    """Retry-After as seconds (delta-seconds or HTTP-date), else None."""
+    if not headers:
+        return None
+    value = None
+    for key in ("Retry-After", "retry-after"):
+        try:
+            value = headers.get(key)
+        except AttributeError:
+            value = None
+        if value is not None:
+            break
+    if value is None:
+        return None
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        when = parsedate_to_datetime(str(value))
+        if when is not None:
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        pass
+    return None
+
+
+def _post_json(url, body, cfg, timeout=30, max_retries=2,
+               sleep=time.sleep, jitter=None):
+    """POST JSON with 429/5xx retry (Workday path).
+
+    Returns (payload, status, error, retries, attempts). Waits
+    max(Retry-After, 10s then 30s) capped at 60s, plus small jitter.
+    403 and other 4xx, network errors and invalid JSON stop immediately.
+    """
+    if jitter is None:
+        jitter = lambda: random.uniform(0, 1)
     if requests is None:
-        return None, None, "requests library unavailable"
-    try:
-        r = requests.post(url, json=body, timeout=timeout, headers={
-            "User-Agent": cfg.get("user_agent", "TricodingDaily-JobMarketLakehouse/1.0"),
-            "Accept": "application/json", "Content-Type": "application/json"})
-    except Exception as e:
-        return None, None, f"{type(e).__name__}: {e}"
-    if r.status_code != 200:
-        return None, r.status_code, f"HTTP {r.status_code}"
-    try:
-        return r.json(), 200, None
-    except ValueError:
-        return None, r.status_code, "invalid JSON"
+        return None, None, "requests library unavailable", 0, 0
+    retries = 0
+    while True:
+        try:
+            r = requests.post(url, json=body, timeout=timeout, headers={
+                "User-Agent": cfg.get("user_agent", "TricodingDaily-JobMarketLakehouse/1.0"),
+                "Accept": "application/json", "Content-Type": "application/json"})
+        except Exception as e:
+            return None, None, f"{type(e).__name__}: {e}", retries, retries + 1
+        if r.status_code == 200:
+            try:
+                return r.json(), 200, None, retries, retries + 1
+            except ValueError:
+                return None, r.status_code, "invalid JSON", retries, retries + 1
+        retryable = r.status_code == 429 or r.status_code >= 500
+        if not retryable or retries >= max_retries:
+            return None, r.status_code, f"HTTP {r.status_code}", retries, retries + 1
+        base = WORKDAY_RETRY_BASE_WAITS[min(retries, len(WORKDAY_RETRY_BASE_WAITS) - 1)]
+        retry_after = _retry_after_seconds(getattr(r, "headers", None)) or 0
+        wait = min(WORKDAY_RETRY_WAIT_CAP, max(retry_after, base)) + jitter()
+        retries += 1
+        sleep(wait)
 
 
 def parse_workday(payload, entry):
@@ -473,22 +531,29 @@ def parse_workday(payload, entry):
     return out
 
 
-def fetch_workday(entry, cfg, pause, search="data Hyderabad", max_pages=2):
+def fetch_workday(entry, cfg, pause, search="data Hyderabad", max_pages=2,
+                  sleep=time.sleep, jitter=None):
+    """Returns (jobs, status, error, requests_made, retries).
+
+    requests_made counts every HTTP attempt including retries.
+    """
     url = (f"https://{entry['tenant']}.{entry['wd']}.myworkdayjobs.com"
            f"/wday/cxs/{entry['tenant']}/{entry['site']}/jobs")
-    jobs, status, err, reqs = [], None, None, 0
+    jobs, status, err, reqs, retries = [], None, None, 0, 0
     for page in range(max_pages):
-        payload, status, err = _post_json(
+        payload, status, err, page_retries, attempts = _post_json(
             url, {"appliedFacets": {}, "limit": 20, "offset": page * 20,
-                  "searchText": search}, cfg, timeout=60)
-        reqs += 1
+                  "searchText": search}, cfg, timeout=60,
+            sleep=sleep, jitter=jitter)
+        reqs += attempts
+        retries += page_retries
         if not payload:
             break
         jobs.extend(parse_workday(payload, entry))
         if len(jobs) >= payload.get("total", 0):
             break
-        time.sleep(pause)
-    return jobs, status, err, reqs
+        sleep(pause)  # existing pause between this tenant's pages
+    return jobs, status, err, reqs, retries
 
 
 def parse_oracle(payload, entry):
@@ -564,12 +629,63 @@ PORTAL_FETCHERS = {"workday": fetch_workday, "oracle": fetch_oracle,
                    "eightfold": fetch_eightfold}
 
 
-def fetch_all(cfg, pause=1.0, log=print, skip_boards=False):
+def _round_robin_by_ats(entries):
+    """Deterministic round-robin by ATS type, preserving within-type order.
+
+    Largest remaining bucket first (ties: first-appearance order), never
+    repeating the previous ATS type while an alternative remains, so no
+    same-type adjacency occurs whenever the counts allow it.
+    """
+    buckets, order = {}, []
+    for entry in entries:
+        ats = entry.get("ats")
+        if ats not in buckets:
+            buckets[ats] = []
+            order.append(ats)
+        buckets[ats].append(entry)
+    out, previous = [], None
+    while len(out) < len(entries):
+        candidates = [a for a in order if buckets[a] and a != previous] \
+            or [a for a in order if buckets[a]]
+        ats = max(candidates, key=lambda a: len(buckets[a]))
+        out.append(buckets[ats].pop(0))
+        previous = ats
+    return out
+
+
+def interleave_watchlist(entries):
+    """Spread Workday tenants evenly through the watchlist (Phase 2.1).
+
+    Non-Workday entries are round-robined by ATS type; Workday entries
+    keep their relative order and are merged in at evenly spaced
+    positions (proportional keys), so no two Workday tenants are
+    adjacent whenever non-Workday separators suffice (real config:
+    36 Workday / 60 others). If Workday outnumbers separators + 1,
+    adjacency is unavoidable and this spacing minimises it.
+    Deterministic; same sources, manifest order changes only.
+    """
+    workday = [e for e in entries if e.get("ats") == "workday"]
+    others = _round_robin_by_ats([e for e in entries if e.get("ats") != "workday"])
+    if not workday or not others:
+        return list(entries)
+    keyed = [((i + 0.5) / len(others), 0, e) for i, e in enumerate(others)]
+    keyed += [((i + 0.5) / len(workday), 1, e) for i, e in enumerate(workday)]
+    keyed.sort(key=lambda item: (item[0], item[1]))
+    return [e for _key, _group, e in keyed]
+
+
+def fetch_all(cfg, pause=1.0, log=print, skip_boards=False,
+              workday_pause=WORKDAY_PAUSE_SECONDS, sleep=time.sleep,
+              jitter=None):
     """Single polite pass. Returns (kept_jobs, manifest_entries)."""
     kept, manifest = [], []
 
-    def process(source_label, jobs, status, error, requests_made, kind="board"):
+    def process(source_label, jobs, status, error, requests_made, kind="board",
+                retries=0, final_status=None, deferred=False):
+        if final_status is None:
+            final_status = "success" if status == 200 and not error else "failed"
         entry = dict(source=source_label, kind=kind, http_status=status, error=error,
+                     final_status=final_status, retries=retries, deferred=deferred,
                      requests_made=requests_made, jobs_scanned=len(jobs),
                      jobs_kept=0, filtered_role=0, filtered_segment=0,
                      filtered_segment_by_role={}, segment_filtered_samples=[])
@@ -591,7 +707,8 @@ def fetch_all(cfg, pause=1.0, log=print, skip_boards=False):
                         dict(title=job["title"], company=job["company"], role=role,
                              location=job.get("location_raw", "")))
         manifest.append(entry)
-        log(f"{source_label}: status={status} scanned={entry['jobs_scanned']} "
+        log(f"{source_label}: status={status} final={final_status} "
+            f"retries={retries} scanned={entry['jobs_scanned']} "
             f"kept={entry['jobs_kept']} err={error}")
 
     # Boards: Remotive exactly 1, RemoteOK 1, Arbeitnow pages 1-2
@@ -615,13 +732,36 @@ def fetch_all(cfg, pause=1.0, log=print, skip_boards=False):
                     status, err, 1)
 
     detail_budget = [DETAIL_BUDGET_TOTAL]
-    # ATS watchlist: 1 list request per verified company (SR paginates,
-    # SR/Rippling detail-enrich kept jobs only, capped)
-    for entry in cfg["watchlist_verified"]:
-        time.sleep(pause)
+    # ATS watchlist, interleaved so Workday tenants never run back-to-back
+    # (Phase 2.1). 1 list request per verified company (SR paginates,
+    # SR/Rippling detail-enrich kept jobs only, capped).
+    watchlist = interleave_watchlist(cfg["watchlist_verified"])
+    workday_remaining = sum(1 for e in watchlist if e["ats"] == "workday")
+    # Circuit breaker state: 5 consecutive Workday 429s (after retries)
+    # -> one 60s pause -> one probationary tenant; if it also 429s, the
+    # remaining Workday tenants are deferred_429 for this run.
+    consecutive_429 = 0
+    breaker_pause_used = False
+    breaker_probation = False
+    workday_deferred = False
+    for entry in watchlist:
+        is_workday = entry["ats"] == "workday"
+        if is_workday and workday_deferred:
+            workday_remaining -= 1
+            process(f"workday:{entry['company']}", [], None,
+                    "deferred_429: circuit breaker tripped after repeated "
+                    "HTTP 429; tenant not attempted this run",
+                    0, kind="ats", retries=0,
+                    final_status="deferred_429", deferred=True)
+            continue
+        sleep(workday_pause if is_workday else pause)
+        retries = 0
         if entry["ats"] == "smartrecruiters":
             jobs, status, err, reqs = fetch_smartrecruiters(entry, cfg, pause)
-        elif entry["ats"] in PORTAL_FETCHERS:
+        elif is_workday:
+            jobs, status, err, reqs, retries = PORTAL_FETCHERS["workday"](
+                entry, cfg, pause, sleep=sleep, jitter=jitter)
+        elif entry["ats"] in PORTAL_FETCHERS:  # oracle/eightfold: unchanged
             jobs, status, err, reqs = PORTAL_FETCHERS[entry["ats"]](entry, cfg, pause)
         else:
             url = ATS_URLS[entry["ats"]].format(token=entry["token"])
@@ -633,11 +773,43 @@ def fetch_all(cfg, pause=1.0, log=print, skip_boards=False):
             except TypeError:  # parsers without token arg
                 jobs = parser(payload, entry["company"]) if payload else []
         reqs += enrich_details(entry, jobs, cfg, pause, detail_budget)
-        process(f"{entry['ats']}:{entry['company']}", jobs, status, err, reqs, kind="ats")
+        process(f"{entry['ats']}:{entry['company']}", jobs, status, err, reqs,
+                kind="ats", retries=retries)
+        if is_workday:
+            workday_remaining -= 1
+            if status == 429:
+                if breaker_probation:
+                    # Probationary tenant also 429'd: stop hitting Workday.
+                    workday_deferred = True
+                    breaker_probation = False
+                    log("workday circuit breaker: probationary tenant also "
+                        "429; remaining Workday tenants deferred_429")
+                else:
+                    consecutive_429 += 1
+                    if consecutive_429 >= CIRCUIT_BREAKER_THRESHOLD \
+                            and workday_remaining > 0:
+                        if not breaker_pause_used:
+                            log(f"workday circuit breaker: {consecutive_429} "
+                                f"consecutive 429s; pausing "
+                                f"{CIRCUIT_BREAKER_PAUSE}s once")
+                            sleep(CIRCUIT_BREAKER_PAUSE)
+                            breaker_pause_used = True
+                            breaker_probation = True
+                        else:
+                            # Pause already spent this run: defer the rest
+                            # instead of a second pause/retry storm.
+                            workday_deferred = True
+                            log("workday circuit breaker: repeated 429 streak "
+                                "after pause already used; remaining Workday "
+                                "tenants deferred_429")
+                        consecutive_429 = 0
+            else:
+                consecutive_429 = 0
+                breaker_probation = False
     return kept, manifest
 
 
-def summarize(kept, manifest):
+def summarize(kept, manifest, cfg=None):
     by_fp = Counter(j["fingerprint"] for j in kept)
     dup_fps = {fp: c for fp, c in by_fp.items() if c > 1}
     skills_by_role = {}
@@ -649,6 +821,20 @@ def summarize(kept, manifest):
         seg_filtered_by_role.update(m.get("filtered_segment_by_role", {}))
     ats_entries = [m for m in manifest if m.get("kind") == "ats"]
     ats_ok = sum(1 for m in ats_entries if m["http_status"] == 200)
+    # Workday honesty (Phase 2.1): denominator from config watchlist when
+    # available so deferred/failed tenants can never shrink the base.
+    workday_entries = [m for m in manifest
+                       if str(m.get("source", "")).startswith("workday:")]
+    if cfg is not None:
+        workday_total = sum(1 for e in cfg.get("watchlist_verified", [])
+                            if e.get("ats") == "workday")
+    else:
+        workday_total = len(workday_entries)
+    workday_succeeded = sum(
+        1 for m in workday_entries
+        if m.get("http_status") == 200 and not m.get("error")
+        and not m.get("deferred"))
+    workday_deferred = sum(1 for m in workday_entries if m.get("deferred"))
     by_role = Counter(j["role_family"] for j in kept)
     headline = sum(by_role[r] for r in ("DE", "DA", "Data QA"))
     return dict(
@@ -658,6 +844,12 @@ def summarize(kept, manifest):
         watchlist_boards_http200=ats_ok,
         watchlist_success_rate=(round(ats_ok / len(ats_entries), 3)
                                 if ats_entries else None),
+        workday_sources_total=workday_total,
+        workday_sources_succeeded=workday_succeeded,
+        workday_success=f"{workday_succeeded}/{workday_total}",
+        workday_deferred_count=workday_deferred,
+        workday_failed_count=max(0, workday_total - workday_succeeded
+                                 - workday_deferred),
         fallback_segment_filtered_data_roles=sum(seg_filtered_by_role.values()),
         fallback_segment_filtered_by_role=dict(seg_filtered_by_role),
         fallback_kept_if_global_onsite_included=len(kept) + sum(seg_filtered_by_role.values()),
@@ -851,7 +1043,7 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     jobs_path = out / "kept_jobs.json"
     jobs_path.write_text(json.dumps(kept, indent=1, default=str))
-    summary = summarize(kept, manifest)
+    summary = summarize(kept, manifest, cfg)
     manifest_doc = dict(fetched_at=fetched_at,
                         fetched_at_ist=when_ist.isoformat(),
                         dry_run=bool(args.dry_run), sources=manifest,

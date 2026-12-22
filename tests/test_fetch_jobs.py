@@ -1,4 +1,4 @@
-import io, json, os, sys, unittest, urllib.error
+import collections, io, json, os, sys, types, unittest, urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -348,6 +348,193 @@ class TestUpload(unittest.TestCase):
             rc = f.main(["--upload", "--out", "/tmp/should-not-be-created"])
         self.assertEqual(rc, 2)
         fetch_all.assert_not_called()
+
+class _FakeResponse:
+    def __init__(self, status, payload=None, headers=None):
+        self.status_code = status
+        self._payload = payload
+        self.headers = headers or {}
+
+    def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
+        return self._payload
+
+
+class TestWorkdayPacing(unittest.TestCase):
+    """Phase 2.1: interleave, pacing, retry/backoff, circuit breaker.
+
+    All HTTP mocked, all sleeps injected/recorded: no network, no waiting.
+    """
+
+    def _post(self, side_effect, sleeps):
+        fake_requests = types.SimpleNamespace(
+            post=mock.Mock(side_effect=side_effect))
+        with mock.patch.object(f, "requests", fake_requests):
+            result = f._post_json("https://example.invalid/jobs", {}, CFG,
+                                  sleep=sleeps.append, jitter=lambda: 0)
+        return result, fake_requests.post
+
+    def test_interleave_real_config_no_workday_adjacency(self):
+        watchlist = CFG["watchlist_verified"]
+        out = f.interleave_watchlist(watchlist)
+        self.assertEqual(len(out), len(watchlist))
+        self.assertEqual(collections.Counter(e["ats"] for e in out),
+                         collections.Counter(e["ats"] for e in watchlist))
+        self.assertEqual(
+            sum(1 for a, b in zip(out, out[1:])
+                if a["ats"] == b["ats"] == "workday"), 0)
+        # stronger: no same-ATS adjacency at all on the real config
+        self.assertEqual(
+            sum(1 for a, b in zip(out, out[1:]) if a["ats"] == b["ats"]), 0)
+        # deterministic, Workday relative order preserved
+        self.assertEqual(out, f.interleave_watchlist(watchlist))
+        self.assertEqual([e["company"] for e in out if e["ats"] == "workday"],
+                         [e["company"] for e in watchlist
+                          if e["ats"] == "workday"])
+        self.assertEqual(sum(1 for e in out if e["ats"] == "workday"), 36)
+
+    def test_interleave_unavoidable_adjacency_minimised(self):
+        entries = ([{"ats": "workday", "company": f"W{i}"} for i in range(5)]
+                   + [{"ats": "greenhouse", "company": "G0"}])
+        out = f.interleave_watchlist(entries)
+        adj = sum(1 for a, b in zip(out, out[1:])
+                  if a["ats"] == b["ats"] == "workday")
+        self.assertEqual(adj, 3)  # 5 Workday, 1 separator: minimum possible
+        self.assertEqual(len(out), 6)
+
+    def test_post_json_429_wait_then_success(self):
+        sleeps = []
+        (payload, status, err, retries, attempts), post = self._post(
+            [_FakeResponse(429, headers={"Retry-After": "3"}),
+             _FakeResponse(200, {"total": 0, "jobPostings": []})], sleeps)
+        self.assertEqual((status, err, retries, attempts), (200, None, 1, 2))
+        self.assertEqual(sleeps, [10])  # max(Retry-After 3, base 10), jitter 0
+        self.assertEqual(post.call_count, 2)
+
+    def test_post_json_retry_after_honoured_and_capped(self):
+        sleeps = []
+        (_p, status, _e, retries, attempts), _post = self._post(
+            [_FakeResponse(500, headers={"Retry-After": "45"}),
+             _FakeResponse(429, headers={"Retry-After": "120"}),
+             _FakeResponse(200, {"ok": True})], sleeps)
+        self.assertEqual((status, retries, attempts), (200, 2, 3))
+        self.assertEqual(sleeps, [45, 60])  # honoured, then capped at 60
+
+    def test_post_json_403_no_retry(self):
+        sleeps = []
+        (_p, status, err, retries, attempts), post = self._post(
+            [_FakeResponse(403)], sleeps)
+        self.assertEqual((status, err, retries, attempts),
+                         (403, "HTTP 403", 0, 1))
+        self.assertEqual((post.call_count, sleeps), (1, []))
+
+    def test_post_json_retries_exhausted_on_429(self):
+        sleeps = []
+        (_p, status, err, retries, attempts), _post = self._post(
+            [_FakeResponse(429), _FakeResponse(429), _FakeResponse(429)],
+            sleeps)
+        self.assertEqual((status, err, retries, attempts),
+                         (429, "HTTP 429", 2, 3))
+        self.assertEqual(sleeps, [10, 30])  # base waits, no Retry-After
+
+    def test_fetch_workday_aggregates_retries_and_attempts(self):
+        entry = {"company": "Acme GCC", "tenant": "acme", "wd": "wd1",
+                 "site": "Careers"}
+        payload = {"total": 1, "jobPostings": [{
+            "title": "Lead Data Engineer", "locationsText": "Hyderabad",
+            "externalPath": "/job/Hyderabad-India/Lead-Data-Engineer_R-1",
+            "bulletFields": ["R-1"]}]}
+        fake_requests = types.SimpleNamespace(post=mock.Mock(side_effect=[
+            _FakeResponse(429), _FakeResponse(200, payload)]))
+        sleeps = []
+        with mock.patch.object(f, "requests", fake_requests):
+            jobs, status, err, reqs, retries = f.fetch_workday(
+                entry, CFG, pause=1, sleep=sleeps.append, jitter=lambda: 0)
+        self.assertEqual((len(jobs), status, err, reqs, retries),
+                         (1, 200, None, 2, 1))
+        self.assertEqual(sleeps, [10])
+
+    def _breaker_cfg(self, workday_count=8, other_count=7):
+        watchlist = ([{"ats": "workday", "company": f"W{i}",
+                       "tenant": f"w{i}", "wd": "wd1", "site": "Careers"}
+                      for i in range(workday_count)]
+                     + [{"ats": "greenhouse", "company": f"G{i}",
+                         "token": f"g{i}"} for i in range(other_count)])
+        return dict(CFG, watchlist_verified=watchlist)
+
+    def test_circuit_breaker_defers_remaining_workday(self):
+        cfg = self._breaker_cfg()
+        sleeps, workday_calls = [], []
+
+        def fake_workday(entry, cfg_, pause, sleep=None, jitter=None):
+            workday_calls.append(entry["company"])
+            return [], 429, "HTTP 429", 3, 2  # retries already exhausted
+
+        with mock.patch.dict(f.PORTAL_FETCHERS, {"workday": fake_workday}), \
+                mock.patch.object(f, "get_json",
+                                  return_value=({"jobs": []}, 200, None)):
+            kept, manifest = f.fetch_all(
+                cfg, pause=1, log=lambda *a: None, skip_boards=True,
+                workday_pause=5, sleep=sleeps.append, jitter=lambda: 0)
+        self.assertEqual(kept, [])
+        # 5 consecutive 429 -> 60s pause once -> probationary 6th also 429
+        # -> remaining 2 deferred without being attempted
+        self.assertEqual(len(workday_calls), 6)
+        self.assertEqual(sleeps.count(60), 1)
+        self.assertEqual(sleeps.count(5), 6)  # pacing before attempted only
+        workday = [m for m in manifest if m["source"].startswith("workday:")]
+        self.assertEqual(len(workday), 8)
+        deferred = [m for m in workday if m["final_status"] == "deferred_429"]
+        self.assertEqual(len(deferred), 2)
+        for m in deferred:
+            self.assertTrue(m["deferred"])
+            self.assertIsNone(m["http_status"])
+            self.assertEqual((m["requests_made"], m["retries"],
+                              m["jobs_scanned"], m["jobs_kept"]), (0, 0, 0, 0))
+            self.assertIn("deferred_429", m["error"])
+        attempted = [m for m in workday if not m["deferred"]]
+        self.assertTrue(all(m["final_status"] == "failed" and m["retries"] == 2
+                            for m in attempted))
+        summary = f.summarize(kept, manifest, cfg)
+        self.assertEqual(summary["workday_success"], "0/8")
+        self.assertEqual(summary["workday_deferred_count"], 2)
+        self.assertEqual(summary["workday_failed_count"], 6)
+
+    def test_circuit_breaker_streak_resets_on_success(self):
+        cfg = self._breaker_cfg(workday_count=9, other_count=8)
+        outcomes = iter([429, 429, 429, 429, 200, 429, 429, 429, 429])
+        sleeps = []
+
+        def fake_workday(entry, cfg_, pause, sleep=None, jitter=None):
+            status = next(outcomes)
+            return [], status, None if status == 200 else "HTTP 429", 1, 0
+
+        with mock.patch.dict(f.PORTAL_FETCHERS, {"workday": fake_workday}), \
+                mock.patch.object(f, "get_json",
+                                  return_value=({"jobs": []}, 200, None)):
+            _kept, manifest = f.fetch_all(
+                cfg, pause=1, log=lambda *a: None, skip_boards=True,
+                workday_pause=5, sleep=sleeps.append, jitter=lambda: 0)
+        self.assertNotIn(60, sleeps)  # never 5 in a row
+        self.assertFalse(any(m["deferred"] for m in manifest))
+
+    def test_manifest_fields_and_summary_denominator_from_config(self):
+        cfg = self._breaker_cfg(workday_count=36, other_count=0)
+        manifest = [
+            dict(source="workday:A", kind="ats", http_status=200, error=None,
+                 final_status="success", retries=1, deferred=False,
+                 requests_made=2, jobs_scanned=3),
+            dict(source="workday:B", kind="ats", http_status=None,
+                 error="deferred_429: x", final_status="deferred_429",
+                 retries=0, deferred=True, requests_made=0, jobs_scanned=0),
+        ]
+        summary = f.summarize([], manifest, cfg)
+        self.assertEqual(summary["workday_sources_total"], 36)
+        self.assertEqual(summary["workday_success"], "1/36")
+        self.assertEqual(summary["workday_deferred_count"], 1)
+        self.assertEqual(summary["workday_failed_count"], 34)
+
 
 if __name__ == "__main__":
     unittest.main()
