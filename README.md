@@ -7,9 +7,11 @@ demand, companies hiring, new/expired/reposted jobs, trends over time.
 > Status: Phase 0d done 22 Dec 2026 — projected 320 kept jobs (279
 > fingerprint-unique; DE 133, DA 43, Data QA 5, Other Data 139;
 > India + remote-India 276, Hyderabad 73 requisitions / 32 unique);
-> **all five GO criteria pass**. Phase 1 (repo + Databricks foundation)
-> awaiting explicit approval. No GitHub push, Databricks writes or
-> schedule yet. Reports: `phase0b-data-proof-report.md`,
+> **all five GO criteria pass**. Phase 1 complete 22 Dec 2026 (public
+> repo + `data_job_market.jobs` catalog/schema/`landing` volume + 15
+> empty Delta tables, workflow manual-only). Phase 2 approved 22 Dec
+> 2026: upload code + one manual fetch to the Volume, no cron (schedule
+> is a separate approval). Reports: `phase0b-data-proof-report.md`,
 > `phase0c-gcc-hyderabad-report.md`,
 > `phase0d-it-services-portals-report.md` in the goal files folder.
 
@@ -31,11 +33,16 @@ bronze_jobs_raw -> silver (current + events + observations + quarantine)
 Dashboard sections: Overview | DE | DA | Data QA | Compare | Pipeline Health
 ```
 
-## Fetcher (Phase 0b)
+## Fetcher
 
 ```bash
 python3 fetcher/fetch_jobs.py --dry-run --out /tmp/phase0_dry_run
 python3 -m unittest discover -s tests -v
+# Phase 2 upload (GitHub Actions; secrets via env, never in code):
+#   DATABRICKS_HOST / DATABRICKS_TOKEN set -> per-source JSON +
+#   _manifest.json (uploaded last) to
+#   /Volumes/data_job_market/jobs/landing/raw/source=<source>/dt=<IST date>/hour=<IST hour>/
+python3 fetcher/fetch_jobs.py --upload --out out
 ```
 
 - Config is JSON (`config/config.json`): sources, verified ATS watchlist,

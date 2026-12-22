@@ -1,5 +1,7 @@
-import sys, unittest
+import io, json, os, sys, unittest, urllib.error
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "fetcher"))
 import fetch_jobs as f
 
@@ -227,6 +229,125 @@ class TestParsers(unittest.TestCase):
                     "Raidurg, Telangana", "Serilingampally", "Uppal"]:
             seg, city = f.classify_segment(loc, False, CFG, "workday:X")
             self.assertEqual(city, "Hyderabad", loc)
+
+class TestUpload(unittest.TestCase):
+    WHEN = datetime(2026, 12, 22, 12, 5,
+                    tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    HOST = "https://example.cloud.databricks.com"
+    TOKEN = "test-token-not-real"
+
+    def test_sanitize_source(self):
+        self.assertEqual(f.sanitize_source("workday:Acme GCC"), "workday_acme_gcc")
+        self.assertEqual(f.sanitize_source("greenhouse:acme-inc"), "greenhouse_acme_inc")
+        self.assertEqual(f.sanitize_source("remotive"), "remotive")
+        self.assertEqual(f.sanitize_source(""), "unknown")
+        self.assertEqual(f.sanitize_source(None), "unknown")
+
+    def test_volume_paths_ist_partition(self):
+        self.assertEqual(
+            f.source_volume_path("workday:Acme GCC", self.WHEN),
+            "/Volumes/data_job_market/jobs/landing/raw/"
+            "source=workday_acme_gcc/dt=2026-12-22/hour=12/jobs.json")
+        self.assertEqual(
+            f.manifest_volume_path(self.WHEN),
+            "/Volumes/data_job_market/jobs/landing/raw/"
+            "dt=2026-12-22/hour=12/_manifest.json")
+
+    def test_databricks_env_validation(self):
+        with self.assertRaises(f.UploadError) as cm:
+            f.databricks_env({})
+        self.assertIn("DATABRICKS_HOST", str(cm.exception))
+        self.assertIn("DATABRICKS_TOKEN", str(cm.exception))
+        with self.assertRaises(f.UploadError):
+            f.databricks_env({"DATABRICKS_HOST": "http://x", "DATABRICKS_TOKEN": "t"})
+        host, token = f.databricks_env(
+            {"DATABRICKS_HOST": self.HOST + "/", "DATABRICKS_TOKEN": self.TOKEN})
+        self.assertEqual((host, token), (self.HOST, self.TOKEN))  # trailing / stripped
+
+    def _ok_response(self, status=204):
+        resp = mock.MagicMock()
+        resp.status = status
+        resp.__enter__ = mock.Mock(return_value=resp)
+        resp.__exit__ = mock.Mock(return_value=False)
+        return resp
+
+    def test_upload_bytes_request_shape(self):
+        path = f.source_volume_path("remotive", self.WHEN)
+        with mock.patch.object(f.urllib.request, "urlopen",
+                               return_value=self._ok_response()) as urlopen:
+            status = f.upload_bytes(self.HOST, self.TOKEN, path, b'{"jobs":[]}')
+        self.assertEqual(status, 204)
+        req = urlopen.call_args[0][0]
+        self.assertEqual(req.get_method(), "PUT")
+        self.assertEqual(req.full_url,
+                         f"{self.HOST}/api/2.0/fs/files{path}?overwrite=false")
+        self.assertEqual(req.headers["Authorization"], f"Bearer {self.TOKEN}")
+        self.assertEqual(req.data, b'{"jobs":[]}')
+
+    def test_upload_bytes_error_no_token_leak_no_retry_on_403(self):
+        err = urllib.error.HTTPError(
+            "u", 403, "Forbidden", {},
+            io.BytesIO(f"denied for {self.TOKEN}".encode()))
+        with mock.patch.object(f.urllib.request, "urlopen", side_effect=err) as urlopen:
+            with self.assertRaises(f.UploadError) as cm:
+                f.upload_bytes(self.HOST, self.TOKEN, "/Volumes/x/jobs.json", b"{}")
+        self.assertEqual(urlopen.call_count, 1)  # 403: stop, no retry
+        self.assertIn("HTTP 403", str(cm.exception))
+        self.assertNotIn(self.TOKEN, str(cm.exception))
+
+    def test_upload_bytes_one_retry_on_500(self):
+        err = urllib.error.HTTPError(
+            "u", 500, "Server Error", {"Retry-After": "0"}, io.BytesIO(b"boom"))
+        with mock.patch.object(f.urllib.request, "urlopen",
+                               side_effect=[err, self._ok_response(200)]) as urlopen, \
+                mock.patch.object(f.time, "sleep"):
+            status = f.upload_bytes(self.HOST, self.TOKEN, "/Volumes/x/jobs.json", b"{}")
+        self.assertEqual((status, urlopen.call_count), (200, 2))
+
+    def test_upload_run_groups_and_manifest_last(self):
+        kept = [dict(source="workday:Acme GCC", title="DE"),
+                dict(source="workday:acme-gcc", title="DA"),
+                dict(source="remotive", title="DE2")]
+        manifest_doc = dict(sources=[], summary={})
+        calls = []
+        with mock.patch.object(f, "upload_bytes",
+                               side_effect=lambda h, t, p, d: calls.append((p, d)) or 204):
+            result = f.upload_run(kept, manifest_doc, self.HOST, self.TOKEN,
+                                  self.WHEN, "2026-12-22T06:35:00+00:00",
+                                  log=lambda *a: None)
+        # sanitized collision merges into one partition; manifest uploaded last
+        self.assertEqual([c[0] for c in calls], [
+            "/Volumes/data_job_market/jobs/landing/raw/source=remotive/dt=2026-12-22/hour=12/jobs.json",
+            "/Volumes/data_job_market/jobs/landing/raw/source=workday_acme_gcc/dt=2026-12-22/hour=12/jobs.json",
+            "/Volumes/data_job_market/jobs/landing/raw/dt=2026-12-22/hour=12/_manifest.json"])
+        workday_payload = json.loads(calls[1][1])
+        self.assertEqual(len(workday_payload["jobs"]), 2)
+        self.assertEqual(workday_payload["source"],
+                         ["workday:Acme GCC", "workday:acme-gcc"])
+        uploaded_manifest = json.loads(calls[2][1])
+        self.assertEqual(uploaded_manifest["upload"]["status"], "complete")
+        self.assertEqual(result["total_jobs"], 3)
+        self.assertEqual(result["total_files"], 2)
+        self.assertTrue(all("data" not in entry for entry in result["files"]))
+
+    def test_upload_run_failure_skips_manifest(self):
+        kept = [dict(source="remotive", title="DE")]
+        manifest_doc = dict(sources=[], summary={})
+        with mock.patch.object(f, "upload_bytes",
+                               side_effect=f.UploadError("HTTP 403: denied")) as up:
+            with self.assertRaises(f.UploadError):
+                f.upload_run(kept, manifest_doc, self.HOST, self.TOKEN,
+                             self.WHEN, "t", log=lambda *a: None)
+        self.assertEqual(up.call_count, 1)  # manifest never attempted
+        self.assertEqual(manifest_doc["upload"]["status"], "failed")
+        self.assertIn("HTTP 403", manifest_doc["upload"]["error"])
+
+    def test_main_upload_missing_env_fails_before_fetch(self):
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(f, "fetch_all") as fetch_all:
+            rc = f.main(["--upload", "--out", "/tmp/should-not-be-created"])
+        self.assertEqual(rc, 2)
+        fetch_all.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

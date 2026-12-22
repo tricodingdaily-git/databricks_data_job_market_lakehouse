@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Live Data Job Market Lakehouse fetcher (Phase 0 dry-run).
+"""Live Data Job Market Lakehouse fetcher.
 
 Fetches DE / DA / Data QA job postings from public APIs (Remotive, RemoteOK,
-Arbeitnow, company ATS boards Greenhouse/Lever/Ashby), filters + classifies,
-and writes kept jobs + manifest + summary JSON. No upload in Phase 0.
+Arbeitnow, company ATS boards Greenhouse/Lever/Ashby, company portals),
+filters + classifies, and writes kept jobs + manifest + summary JSON.
+Modes: --dry-run writes local files only; --upload (Phase 2) additionally
+uploads per-source JSON + _manifest.json to the Databricks UC Volume via
+the Files API, reading DATABRICKS_HOST / DATABRICKS_TOKEN from the
+environment only (never logged, never in code).
 Polite: honest UA, timeouts, retry only 429/5xx respecting Retry-After,
 pause between requests, partial source failure does not fail the run.
 """
-import argparse, hashlib, html, json, re, sys, time
-from collections import Counter
-from datetime import datetime, timezone
+import argparse, hashlib, html, json, os, re, sys, time
+import urllib.error, urllib.parse, urllib.request
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
@@ -680,17 +685,166 @@ def summarize(kept, manifest):
     )
 
 
+# ---------- Phase 2: Databricks Volume upload (Files API) ----------
+# Stdlib urllib only, so the upload path never depends on `requests` being
+# installed on the runner. The manifest is uploaded LAST: its presence in
+# the Volume is the completeness marker, so a run that fails mid-upload is
+# never treated as landed (Phase 3 must ignore partitions with no manifest).
+VOLUME_RAW_ROOT = "/Volumes/data_job_market/jobs/landing/raw"
+
+
+class UploadError(RuntimeError):
+    pass
+
+
+def ist_now():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Asia/Kolkata"))
+    except Exception:  # no tzdata on the runner: IST is a fixed UTC+5:30
+        return datetime.now(timezone(timedelta(hours=5, minutes=30)))
+
+
+def sanitize_source(source):
+    """Partition-safe source name: 'workday:Acme GCC' -> 'workday_acme_gcc'."""
+    cleaned = re.sub(r"[^a-z0-9]+", "_", str(source or "").lower()).strip("_")
+    return cleaned or "unknown"
+
+
+def source_volume_path(source, when_ist):
+    return (f"{VOLUME_RAW_ROOT}/source={sanitize_source(source)}"
+            f"/dt={when_ist:%Y-%m-%d}/hour={when_ist:%H}/jobs.json")
+
+
+def manifest_volume_path(when_ist):
+    return f"{VOLUME_RAW_ROOT}/dt={when_ist:%Y-%m-%d}/hour={when_ist:%H}/_manifest.json"
+
+
+def databricks_env(env=None):
+    """Return (host, token) from env only, or raise UploadError naming the
+    missing variables (never their values)."""
+    env = os.environ if env is None else env
+    host = (env.get("DATABRICKS_HOST") or "").strip().rstrip("/")
+    token = (env.get("DATABRICKS_TOKEN") or "").strip()
+    missing = [name for name, value in
+               (("DATABRICKS_HOST", host), ("DATABRICKS_TOKEN", token)) if not value]
+    if missing:
+        raise UploadError("missing required environment variable(s): "
+                          + ", ".join(missing))
+    if not host.startswith("https://"):
+        raise UploadError("DATABRICKS_HOST must start with https://")
+    return host, token
+
+
+def upload_bytes(host, token, volume_path, data, timeout=60):
+    """PUT raw bytes via Files API, overwrite=false (a rerun can never
+    silently replace a landed file). One retry on 429/5xx only, respecting
+    Retry-After (capped). Raises UploadError with status + error body;
+    the token is never included in messages."""
+    url = (f"{host}/api/2.0/fs/files"
+           f"{urllib.parse.quote(volume_path, safe='/=')}?overwrite=false")
+    for attempt in range(2):
+        req = urllib.request.Request(url, data=data, method="PUT", headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/octet-stream"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = resp.status
+            if 200 <= status < 300:
+                return status
+            raise UploadError(f"upload to {volume_path} failed: HTTP {status}")
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")[:500].replace(token, "***")
+            if (e.code == 429 or e.code >= 500) and attempt == 0:
+                try:
+                    wait = min(float(e.headers.get("Retry-After", 2)), 15)
+                except (TypeError, ValueError):
+                    wait = 2
+                time.sleep(wait)
+                continue
+            raise UploadError(
+                f"upload to {volume_path} failed: HTTP {e.code}: {body}") from None
+        except urllib.error.URLError as e:
+            raise UploadError(
+                f"upload to {volume_path} failed: {type(e).__name__}: "
+                f"{str(e).replace(token, '***')}") from None
+
+
+def plan_uploads(kept, when_ist, fetched_at):
+    """Group kept jobs by sanitized source partition. Returns a list of
+    dicts {path, sources, jobs, sha256, data} sorted by path. Sources with
+    zero kept jobs get no file (the manifest still records them)."""
+    grouped = defaultdict(list)
+    originals = defaultdict(set)
+    for job in kept:
+        key = sanitize_source(job["source"])
+        grouped[key].append(job)
+        originals[key].add(job["source"])
+    plan = []
+    for key in sorted(grouped):
+        payload = dict(source=sorted(originals[key]), fetched_at=fetched_at,
+                       jobs=grouped[key])
+        data = json.dumps(payload, indent=1, default=str).encode()
+        plan.append(dict(
+            path=source_volume_path(key, when_ist),
+            sources=sorted(originals[key]), jobs=len(grouped[key]),
+            bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), data=data))
+    return plan
+
+
+def upload_run(kept, manifest_doc, host, token, when_ist, fetched_at, log=print):
+    """Upload per-source files, then the manifest last. Mutates
+    manifest_doc['upload'] with the outcome and returns it. On UploadError
+    the manifest is NOT uploaded (incomplete-run marker) and the error
+    propagates after recording status in manifest_doc for the local copy."""
+    plan = plan_uploads(kept, when_ist, fetched_at)
+    manifest_path = manifest_volume_path(when_ist)
+    uploaded = []
+    manifest_doc["upload"] = dict(
+        status="in_progress", volume_root=VOLUME_RAW_ROOT,
+        dt=f"{when_ist:%Y-%m-%d}", hour=f"{when_ist:%H}",
+        manifest_path=manifest_path, files=uploaded)
+    try:
+        for item in plan:
+            upload_bytes(host, token, item["path"], item["data"])
+            uploaded.append({k: item[k] for k in
+                             ("path", "sources", "jobs", "bytes", "sha256")})
+            log(f"uploaded {item['path']} ({item['jobs']} jobs, {item['bytes']} bytes)")
+        manifest_doc["upload"]["status"] = "complete"
+        manifest_doc["upload"]["total_files"] = len(uploaded)
+        manifest_doc["upload"]["total_jobs"] = sum(i["jobs"] for i in uploaded)
+        upload_bytes(host, token, manifest_path,
+                     json.dumps(manifest_doc, indent=1, default=str).encode())
+        log(f"uploaded {manifest_path}")
+    except UploadError as e:
+        manifest_doc["upload"]["status"] = "failed"
+        manifest_doc["upload"]["error"] = str(e)
+        raise
+    return manifest_doc["upload"]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dry-run", action="store_true", help="fetch + write local files only")
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true",
+                      help="fetch + write local files only")
+    mode.add_argument("--upload", action="store_true",
+                      help="fetch + upload per-source JSON and manifest to the "
+                           "Databricks Volume (needs DATABRICKS_HOST and "
+                           "DATABRICKS_TOKEN in the environment)")
     ap.add_argument("--out", required=True, help="output directory")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--skip-boards", action="store_true", help="ATS only (diagnostic)")
     args = ap.parse_args(argv)
-    if not args.dry_run:
-        print("Phase 0: only --dry-run is implemented (no upload).", file=sys.stderr)
-        return 2
+    host = token = None
+    if args.upload:  # fail before fetching if credentials are not wired up
+        try:
+            host, token = databricks_env()
+        except UploadError as e:
+            print(f"--upload: {e}", file=sys.stderr)
+            return 2
     cfg = load_config(args.config)
+    when_ist = ist_now()
     fetched_at = datetime.now(timezone.utc).isoformat()
     kept, manifest = fetch_all(cfg, skip_boards=args.skip_boards)
     out = Path(args.out)
@@ -698,12 +852,26 @@ def main(argv=None):
     jobs_path = out / "kept_jobs.json"
     jobs_path.write_text(json.dumps(kept, indent=1, default=str))
     summary = summarize(kept, manifest)
-    manifest_doc = dict(fetched_at=fetched_at, dry_run=True, sources=manifest,
+    manifest_doc = dict(fetched_at=fetched_at,
+                        fetched_at_ist=when_ist.isoformat(),
+                        dry_run=bool(args.dry_run), sources=manifest,
                         kept_jobs_file=str(jobs_path),
                         kept_jobs_sha256=hashlib.sha256(jobs_path.read_bytes()).hexdigest(),
                         summary=summary)
-    (out / "_manifest.json").write_text(json.dumps(manifest_doc, indent=1, default=str))
     (out / "summary.json").write_text(json.dumps(summary, indent=1, default=str))
+    if args.upload:
+        try:
+            upload_run(kept, manifest_doc, host, token, when_ist, fetched_at)
+        except UploadError as e:
+            # local manifest still written (workflow artifact) with the exact
+            # error; the Volume manifest was not uploaded, so this run is
+            # not treated as landed.
+            (out / "_manifest.json").write_text(
+                json.dumps(manifest_doc, indent=1, default=str))
+            print(f"upload failed: {e}", file=sys.stderr)
+            print(json.dumps(summary, indent=1, default=str))
+            return 1
+    (out / "_manifest.json").write_text(json.dumps(manifest_doc, indent=1, default=str))
     print(json.dumps(summary, indent=1, default=str))
     return 0
 
