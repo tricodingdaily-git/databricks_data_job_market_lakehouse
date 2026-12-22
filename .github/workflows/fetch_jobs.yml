@@ -5,8 +5,8 @@ name: fetch-jobs
 # the manual run lands files and is verified.
 on:
   workflow_dispatch: {}
-  # schedule:
-  #   - cron: "35 18,0,6,12 * * *"  # 00:05/06:05/12:05/18:05 IST (UTC+5:30)
+  schedule:
+    - cron: "35 18,0,6,12 * * *"  # 00:05/06:05/12:05/18:05 IST (UTC+5:30)
 
 concurrency:
   group: fetch-jobs
