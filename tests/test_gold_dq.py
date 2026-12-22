@@ -89,19 +89,35 @@ class TestShareAndGeography(unittest.TestCase):
 
 class TestDqThresholds(unittest.TestCase):
     def test_freshness_boundaries(self):
+        # Phase 5 scheduled mode: warn > 7h, fail > 13h.
         self.assertEqual(gold.freshness_status(7), "pass")
         self.assertEqual(gold.freshness_status(7.1), "warn")
-        self.assertEqual(gold.freshness_status(48), "warn")
-        self.assertEqual(gold.freshness_status(48.1), "fail")
+        self.assertEqual(gold.freshness_status(13), "warn")
+        self.assertEqual(gold.freshness_status(13.1), "fail")
 
     def test_completeness_boundaries(self):
+        # Legacy Phase 4 single check (kept for reference).
         self.assertEqual(gold.completeness_status(90), "pass")
         self.assertEqual(gold.completeness_status(89.9), "warn")
         self.assertEqual(gold.completeness_status(70), "warn")
         self.assertEqual(gold.completeness_status(69.9), "fail")
-        # Day-1 shape: 32 Workday 429s among ~102 attempted sources.
-        self.assertIn(gold.completeness_status(100.0 * 62 / 102),
-                      ("warn", "fail"))
+
+    def test_split_completeness_boundaries(self):
+        # Non-Workday: warn < 85, fail < 70.
+        self.assertEqual(gold.non_workday_completeness_status(85), "pass")
+        self.assertEqual(gold.non_workday_completeness_status(84.9),
+                         "warn")
+        self.assertEqual(gold.non_workday_completeness_status(70), "warn")
+        self.assertEqual(gold.non_workday_completeness_status(69.9),
+                         "fail")
+        # Overall: warn < 70 (accepted partial), fail < 50 (regression).
+        self.assertEqual(gold.overall_completeness_status(70), "pass")
+        self.assertEqual(gold.overall_completeness_status(69.9), "warn")
+        self.assertEqual(gold.overall_completeness_status(50), "warn")
+        self.assertEqual(gold.overall_completeness_status(49.9), "fail")
+        # Accepted baseline shape: 62/102 overall warns, not fails.
+        self.assertEqual(
+            gold.overall_completeness_status(100.0 * 62 / 102), "warn")
 
     def test_quarantine_and_posted_null_boundaries(self):
         self.assertEqual(gold.quarantine_rate_status(0), "pass")
@@ -171,6 +187,36 @@ class TestManifestHelpers(unittest.TestCase):
         self.assertEqual((succeeded, attempted), (1, 4))
         self.assertEqual(pct, 25.0)
         self.assertEqual(gold.source_completeness(None), (0, 0, 0.0))
+
+    def test_source_completeness_split_workday_band(self):
+        manifest = {"sources": [
+            {"source": "greenhouse:Acme", "http_status": 200,
+             "error": None, "final_status": "success"},
+            {"source": "lever:Beta", "http_status": 200,
+             "error": None, "final_status": "success"},
+            {"source": "smartrecruiters:Visa", "http_status": 200,
+             "error": "HTTP 200 but totalFound=0"},
+            {"source": "workday:Accenture", "http_status": 429,
+             "error": "HTTP 429", "final_status": "failed"},
+            {"source": "workday:PwC", "http_status": None,
+             "error": "deferred_429", "final_status": "deferred_429",
+             "deferred": True},
+            {"source": "workday:FactSet", "http_status": 200,
+             "error": None, "final_status": "success"},
+        ]}
+        split = gold.source_completeness_split(manifest)
+        self.assertEqual(split["workday"], (1, 3, 33.3333))
+        self.assertEqual(split["non_workday"], (2, 3, 66.6667))
+        self.assertEqual(split["overall"], (3, 6, 50.0))
+        self.assertEqual(
+            gold.non_workday_completeness_status(
+                split["non_workday"][2]), "fail")
+        self.assertEqual(
+            gold.overall_completeness_status(split["overall"][2]),
+            "warn")
+        empty = gold.source_completeness_split(None)
+        self.assertEqual(empty["overall"], (0, 0, 0.0))
+        self.assertEqual(empty["workday"], (0, 0, 0.0))
 
     def test_pick_manifest_prefers_snapshot_day(self):
         older = dict(self.MANIFEST,

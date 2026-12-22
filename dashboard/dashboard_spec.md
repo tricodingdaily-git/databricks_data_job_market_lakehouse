@@ -103,7 +103,7 @@ expiry; day-1 new = active (baseline)".
 | 5 | Funnel | table (or bar) | pipeline_funnel | stage, rows_count ordered by stage_order |
 | 6 | Latest audit runs | table | latest_audit_runs | notebook, status, started_ist, rows in/out |
 | 7 | Latest DQ results | table | latest_dq_results | check_name, status, detail (fail/warn first) |
-| 8 | Source completeness note | text | — | "Source completeness is in the DQ table above (source_completeness). Day 1: 32 Workday sources returned HTTP 429 from the GitHub runner; per-source detail lives in the Volume manifest, not a table." |
+| 8 | Source completeness note | text | — | "Source completeness is in the DQ table above (source_completeness_non_workday + source_completeness_overall, Phase 5 split; detail shows Workday x/36). Workday is IP-limited from the GitHub runner — partial coverage accepted; per-source detail lives in the Volume manifest, not a table." |
 
 Day-1 funnel expected: registry 39 → bronze 257 → silver 245 →
 canonical 245 → gold latest 245 → quarantined 0.
@@ -117,8 +117,10 @@ canonical 245 → gold latest 245 → quarantined 0.
    `kpi_overview` query output (245 / 117 / 195 / Hyderabad value).
 3. Duplicate role page ×3 with role filter changed; QA banner added,
    QA shares hidden.
-4. Compare + Pipeline Health; DQ table must show the
-   source_completeness warn/fail and freshness as measured.
+4. Compare + Pipeline Health; DQ table must show the split
+   source_completeness_non_workday / source_completeness_overall
+   statuses (18 DQ rows/run from Phase 5) and freshness as measured
+   (warn > 7h, fail > 13h).
 5. Publish workspace-only. No public link, no external sharing.
 6. Screenshot every page; headline numbers must equal gold queries.
 

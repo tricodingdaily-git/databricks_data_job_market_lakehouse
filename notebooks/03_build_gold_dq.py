@@ -1,10 +1,10 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # 03_build_gold_dq — Live Data Job Market Lakehouse (Phase 4)
+# MAGIC # 03_build_gold_dq — Live Data Job Market Lakehouse (Phase 4/5)
 # MAGIC
-# MAGIC Builds the six gold tables from silver and runs the 17 DQ checks
-# MAGIC from the Phase 4 approval pack into `dq_results`, plus one
-# MAGIC `audit_runs` row per run.
+# MAGIC Builds the six gold tables from silver and runs the 18 DQ checks
+# MAGIC (Phase 4 set with Phase 5 scheduled-mode recalibration) into
+# MAGIC `dq_results`, plus one `audit_runs` row per run.
 # MAGIC
 # MAGIC - **Canonical-only counting everywhere:**
 # MAGIC   `duplicate_of_job_key IS NULL AND status = 'active'`.
@@ -19,14 +19,22 @@
 # MAGIC   insert; the two undated tables are delete-all + insert. Rerunning
 # MAGIC   the same snapshot date leaves gold counts/values unchanged
 # MAGIC   (`dq_results`/`audit_runs` gain per-run records, as in Phase 3).
-# MAGIC - **Critical DQ first:** all gold frames are computed and all 17
+# MAGIC - **Critical DQ first:** all gold frames are computed and all 18
 # MAGIC   checks evaluated **before** any gold table is overwritten. A
 # MAGIC   critical failure writes `dq_results` + `audit_runs` and aborts;
-# MAGIC   previous gold stands. Non-critical warn/fail publishes gold and
-# MAGIC   is flagged, never hidden.
-# MAGIC - **No expiry** (deferred to Phase 5): `expired`/`reposted` in
-# MAGIC   `gold_role_trend` count EXPIRED/REPOSTED events on the date and
-# MAGIC   are 0 until expiry logic exists.
+# MAGIC   previous gold stands. Other warn/fail publishes gold and is
+# MAGIC   flagged, never hidden — except **freshness fail** (> 13h, two
+# MAGIC   missed 6h cycles): gold rebuild of the same snapshot still
+# MAGIC   happens, then the task exits non-zero after `dq_results` +
+# MAGIC   `audit_runs` are written so the job-failure alert fires.
+# MAGIC - **Source completeness is split** (Phase 5, partial Workday
+# MAGIC   coverage accepted): `source_completeness_non_workday`
+# MAGIC   (warn < 85%, fail < 70%) and `source_completeness_overall`
+# MAGIC   (warn < 70% labelled accepted partial Workday coverage,
+# MAGIC   fail < 50% = regression). Detail always shows Workday x/36.
+# MAGIC - **Expiry** lives in `02b_expire_jobs` (Phase 5);
+# MAGIC   `expired`/`reposted` in `gold_role_trend` count real
+# MAGIC   EXPIRED/REPOSTED events on the date.
 # MAGIC - Manifest-based checks (role/segment reconciliation, source
 # MAGIC   completeness) read the manifest file from the UC Volume via the
 # MAGIC   `processed_files` registry path (driver `open()` on `/Volumes/...`).
@@ -146,8 +154,10 @@ def make_check(name, status, detail, critical):
 # --- DQ threshold helpers (pack thresholds, exact boundaries) ---
 
 def freshness_status(age_hours):
-    """Warn > 7h, fail > 48h (informational pre-cron)."""
-    if age_hours > 48:
+    """Phase 5 scheduled mode: warn > 7h (one missed 6h cycle),
+    fail > 13h (two missed). Freshness fail exits the task non-zero
+    after DQ/audit are written (see main)."""
+    if age_hours > 13:
         return "fail"
     if age_hours > 7:
         return "warn"
@@ -155,10 +165,30 @@ def freshness_status(age_hours):
 
 
 def completeness_status(pct):
-    """Source completeness: warn < 90%, fail < 70%."""
+    """Legacy Phase 4 single-check thresholds (warn < 90%, fail < 70%).
+    Superseded by the Phase 5 split below; kept for reference/tests."""
     if pct < 70:
         return "fail"
     if pct < 90:
+        return "warn"
+    return "pass"
+
+
+def non_workday_completeness_status(pct):
+    """Sources we can actually get: warn < 85%, fail < 70%."""
+    if pct < 70:
+        return "fail"
+    if pct < 85:
+        return "warn"
+    return "pass"
+
+
+def overall_completeness_status(pct):
+    """All sources incl. IP-limited Workday: warn < 70% is the accepted
+    partial-coverage baseline, fail < 50% is a regression below it."""
+    if pct < 50:
+        return "fail"
+    if pct < 70:
         return "warn"
     return "pass"
 
@@ -217,6 +247,39 @@ def source_completeness(manifest):
                     if isinstance(s, dict) and s.get("http_status") == 200
                     and not s.get("error"))
     return succeeded, attempted, share_pct(succeeded, attempted)
+
+
+def _entry_succeeded(entry):
+    """Strict success: HTTP 200, no error, not deferred, final_status
+    success where present (mirrors 02b_expire_jobs.entry_succeeded,
+    minus the arbeitnow scanned>0 rule which is expiry-specific)."""
+    if not isinstance(entry, dict) or entry.get("deferred"):
+        return False
+    final_status = entry.get("final_status")
+    if final_status is not None and final_status != "success":
+        return False
+    return entry.get("http_status") == 200 and not entry.get("error")
+
+
+def source_completeness_split(manifest):
+    """Phase 5 split completeness. Returns dict with overall,
+    non_workday and workday (succeeded, attempted, pct) tuples.
+    Workday entries are labels starting 'workday:'; deferred sources
+    count as not-succeeded in every band."""
+    sources = [s for s in ((manifest or {}).get("sources") or [])
+               if isinstance(s, dict)]
+    workday = [s for s in sources
+               if str(s.get("source") or "").startswith("workday:")]
+    workday_ids = {id(s) for s in workday}
+    non_workday = [s for s in sources if id(s) not in workday_ids]
+
+    def band(entries):
+        succeeded = sum(1 for s in entries if _entry_succeeded(s))
+        return succeeded, len(entries), share_pct(succeeded, len(entries))
+
+    return {"overall": band(sources),
+            "non_workday": band(non_workday),
+            "workday": band(workday)}
 
 
 def parse_manifest_fetched_at(manifest):
@@ -509,7 +572,7 @@ def main(spark, dbutils):
             detail["manifest_errors"] = manifest_errors
         stats["files_processed"] = 1 if manifest else 0
 
-        # ================= DQ checks (all 17, pack order) ============
+        # ================= DQ checks (all 18, pack order) ============
         # 1 silver_not_empty (critical)
         checks.append(make_check(
             "silver_not_empty",
@@ -614,25 +677,43 @@ def main(spark, dbutils):
             f"(all must equal); non-positive skill denominators="
             f"{denom_bad}", True))
 
-        # 7 freshness (non-critical)
+        # 7 freshness (non-critical check, but fail exits non-zero
+        # after gold rebuild + DQ/audit writes; see below)
         age_hours = (started_at - latest_fetched_at).total_seconds() / 3600
         checks.append(make_check(
             "freshness", freshness_status(age_hours),
             f"latest fetched_at {latest_fetched_at.isoformat()} age "
-            f"{age_hours:.1f}h at build (warn > 7h, fail > 48h)", False))
-        # 8 source_completeness (non-critical)
+            f"{age_hours:.1f}h at build (warn > 7h = one missed cycle, "
+            f"fail > 13h = two missed)", False))
+        # 8-9 source completeness split (non-critical): non-Workday is
+        # the actionable signal; overall warn is the accepted partial
+        # Workday coverage baseline, fail is a regression below it.
         if manifest is None:
-            checks.append(make_check(
-                "source_completeness", "fail",
-                "no readable manifest; completeness unknown", False))
+            for name in ("source_completeness_non_workday",
+                         "source_completeness_overall"):
+                checks.append(make_check(
+                    name, "fail",
+                    "no readable manifest; completeness unknown "
+                    "(Workday unknown)", False))
         else:
-            ok_src, attempted, pct = source_completeness(manifest)
+            split = source_completeness_split(manifest)
+            wd_ok, wd_attempted, _wd_pct = split["workday"]
+            nw_ok, nw_attempted, nw_pct = split["non_workday"]
+            ov_ok, ov_attempted, ov_pct = split["overall"]
             checks.append(make_check(
-                "source_completeness", completeness_status(pct),
-                f"sources succeeded {ok_src}/{attempted} = {pct:.1f}% "
-                f"(warn < 90%, fail < 70%; HTTP 200 with error note "
-                f"counts as failure)", False))
-        # 9 quarantine_rate
+                "source_completeness_non_workday",
+                non_workday_completeness_status(nw_pct),
+                f"non-Workday sources succeeded {nw_ok}/{nw_attempted} "
+                f"= {nw_pct:.1f}% (warn < 85%, fail < 70%); "
+                f"Workday {wd_ok}/{wd_attempted}", False))
+            checks.append(make_check(
+                "source_completeness_overall",
+                overall_completeness_status(ov_pct),
+                f"all sources succeeded {ov_ok}/{ov_attempted} "
+                f"= {ov_pct:.1f}% (warn < 70% = accepted partial "
+                f"Workday coverage, fail < 50% = regression); "
+                f"Workday {wd_ok}/{wd_attempted}", False))
+        # 10 quarantine_rate
         bronze_total = _one(spark, f"SELECT COUNT(*) AS n FROM "
                             f"{t['bronze_jobs_raw']}")["n"]
         quarantine_total = _one(spark, f"SELECT COUNT(*) AS n FROM "
@@ -645,7 +726,7 @@ def main(spark, dbutils):
             f"quarantined {quarantine_total}/"
             f"{bronze_total + quarantine_total} = {q_pct:.2f}% "
             f"(warn > 1%, fail > 5%)", False))
-        # 10 orphan_skills
+        # 11 orphan_skills
         skill_rows = _one(spark, f"SELECT COUNT(*) AS n FROM "
                           f"{t['silver_job_skills']}")["n"]
         orphans = _one(spark, f"""
@@ -656,7 +737,7 @@ def main(spark, dbutils):
             "orphan_skills", orphan_skills_status(orphans, skill_rows),
             f"orphan skill rows {orphans}/{skill_rows} "
             f"(warn > 0, fail > 1%; excluded from gold)", False))
-        # 11 duplicate_rate
+        # 12 duplicate_rate
         # Duplicate rows strictly: duplicate_of set (expired rows would
         # also reduce canonical later; count pointers for this check).
         dup_rows = _one(spark, f"SELECT COUNT(*) AS n FROM "
@@ -667,7 +748,7 @@ def main(spark, dbutils):
             "duplicate_rate", duplicate_rate_status(d_pct),
             f"duplicate rows {dup_rows}/{silver_total} = {d_pct:.1f}% "
             f"(warn > 20%)", False))
-        # 12 posted_at_null_rate (canonical)
+        # 13 posted_at_null_rate (canonical)
         null_posted = _one(spark, "SELECT COUNT(*) AS n FROM canonical "
                            "WHERE posted_at IS NULL")["n"]
         p_pct = share_pct(null_posted, canonical_total)
@@ -675,7 +756,7 @@ def main(spark, dbutils):
             "posted_at_null_rate", posted_at_null_status(p_pct),
             f"canonical null posted_at {null_posted}/{canonical_total} "
             f"= {p_pct:.1f}% (warn > 20%, fail > 50%)", False))
-        # 13 posted_at_future (canonical; last_seen_at = last fetched_at)
+        # 14 posted_at_future (canonical; last_seen_at = last fetched_at)
         future_posted = _one(spark, """
             SELECT COUNT(*) AS n FROM canonical
             WHERE posted_at > last_seen_at + INTERVAL 1 DAY""")["n"]
@@ -684,7 +765,7 @@ def main(spark, dbutils):
             "warn" if future_posted > 0 else "pass",
             f"canonical posted_at > last fetched_at + 1 day: "
             f"{future_posted} (warn > 0)", False))
-        # 14 salary_sanity (canonical)
+        # 15 salary_sanity (canonical)
         sal = _one(spark, """
             SELECT
               SUM(CASE WHEN salary_min > salary_max
@@ -702,7 +783,7 @@ def main(spark, dbutils):
             "fail" if sal_bad > 0 else ("warn" if sal_inc > 0 else "pass"),
             f"min>max/negative = {sal_bad} (fail > 0); salary present "
             f"but currency/period NULL = {sal_inc} (warn > 0)", False))
-        # 15 skills_coverage (canonical with no skills)
+        # 16 skills_coverage (canonical with no skills)
         no_skills = _one(spark, """
             SELECT COUNT(*) AS n FROM canonical
             WHERE skills IS NULL OR SIZE(skills) = 0""")["n"]
@@ -711,7 +792,7 @@ def main(spark, dbutils):
             "skills_coverage", coverage_status(s_pct, 30),
             f"canonical with no skills {no_skills}/{canonical_total} "
             f"= {s_pct:.1f}% (warn > 30%)", False))
-        # 16 city_coverage (india onsite/hybrid canonical, NULL city)
+        # 17 city_coverage (india onsite/hybrid canonical, NULL city)
         india = _one(spark, """
             SELECT COUNT(*) AS n,
                    SUM(CASE WHEN city IS NULL THEN 1 ELSE 0 END) AS no_city
@@ -722,7 +803,7 @@ def main(spark, dbutils):
             f"india_onsite_hybrid canonical NULL city "
             f"{india['no_city'] or 0}/{india['n']} = {c_pct:.1f}% "
             f"(warn > 10%)", False))
-        # 17 audit_trail (latest bronze + silver runs success)
+        # 18 audit_trail (latest bronze + silver runs success)
         audit_notes = []
         for nb in ("01_ingest_bronze", "02_transform_silver"):
             row = _one(spark, f"""
@@ -797,6 +878,18 @@ def main(spark, dbutils):
         print(f"gold rows: {gold_rows}")
         print(f"DQ: {detail['dq_summary']} "
               f"(warn/fail: {[c['check_name'] for c in checks if c['status'] != 'pass']})")
+
+        # Freshness fail: gold rebuild above still happened (stale but
+        # consistent), DQ rows are written, audit row is written in
+        # finally with status=failed, and the task exits non-zero so
+        # the job-failure alert fires instead of silently publishing
+        # stale gold. Critical fails already aborted before overwrite.
+        freshness = next(c for c in checks
+                         if c["check_name"] == "freshness")
+        if freshness["status"] == "fail":
+            raise RuntimeError(
+                "freshness DQ failure (gold rebuilt, DQ/audit written): "
+                + freshness["detail"])
     except Exception as exc:
         status = "failed"
         detail["errors"].append(f"{type(exc).__name__}: {exc}")

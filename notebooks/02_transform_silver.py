@@ -16,8 +16,12 @@
 # MAGIC   stay canonical and other-source rows point at the earliest of them.
 # MAGIC - **MERGE** into `silver_jobs_current`: `first_seen_at` never moves,
 # MAGIC   `last_seen_at` advances, descriptive fields update only when
-# MAGIC   `content_hash` changed. No expiry in Phase 3.
-# MAGIC - **Events** (`NEW`/`UPDATED` with `changed_fields`), **observations**
+# MAGIC   `content_hash` changed. Expiry itself lives in
+# MAGIC   `02b_expire_jobs` (Phase 5).
+# MAGIC - **Events** (`NEW`/`UPDATED` with `changed_fields`, plus
+# MAGIC   `REPOSTED` when the MERGE matches a row whose prior status was
+# MAGIC   `expired` — captured before the MERGE, `event_at = fetched_at`,
+# MAGIC   anti-join idempotent), **observations**
 # MAGIC   (one per job per batch, inserted last as the batch-completion marker)
 # MAGIC   and **skills** (rebuilt per affected `job_key`) are all anti-join /
 # MAGIC   delete+insert idempotent: rerunning adds +0 data rows.
@@ -162,6 +166,33 @@ def changed_fields(old, new):
     if old.get("role_family") != new.get("role_family"):
         changed.append("role")
     return changed
+
+
+def reposted_event(old, new, fetched_at):
+    """REPOSTED event tuple if the prior silver row was expired and the
+    job is re-observed in this batch, else None. Prior status must be
+    captured before the MERGE flips it back to active/duplicate.
+    event_at = fetched_at, so the events anti-join
+    (job_key + event_type + event_at) makes reruns add +0; a rerun also
+    sees the already-flipped status and generates nothing."""
+    if not old or old.get("status") != "expired":
+        return None
+    return (new["job_key"], "REPOSTED", fetched_at, ["status"],
+            canonical_json({"status": "expired"}),
+            canonical_json({"status": "active",
+                            "source": new.get("source"),
+                            "title": new.get("title")}))
+
+
+def staged_status(prior_status, duplicate_of, reobserved):
+    """Status to stage for a silver row. A re-observed job is
+    active/duplicate (expired flips back, with a REPOSTED event); a job
+    NOT in this batch keeps 'expired' even if its dedup assignment
+    flips — staging must never resurrect an expired job that was not
+    actually seen again."""
+    if prior_status == "expired" and not reobserved:
+        return "expired"
+    return "duplicate" if duplicate_of else "active"
 
 
 def compact_event_values(old, new, fields):
@@ -541,7 +572,7 @@ def main(spark, dbutils):
             # Stage current rows: batch jobs + existing rows whose dedup
             # assignment flips because of this batch.
             staged, event_rows, observation_rows, skill_rows = [], [], [], []
-            new_count = updated_count = 0
+            new_count = updated_count = reposted_count = 0
             for key, row in batch_by_key.items():
                 old = existing.get(key)
                 duplicate_of = assignments.get(key)
@@ -554,7 +585,8 @@ def main(spark, dbutils):
                      row["posted_at"],
                      old["first_seen_at"] if old else fetched_at,
                      fetched_at,
-                     "duplicate" if duplicate_of else "active",
+                     staged_status(old.get("status") if old else None,
+                                   duplicate_of, reobserved=True),
                      row["source"], row["source_url"], row["content_hash"],
                      duplicate_of]))
                 if old is None:
@@ -570,6 +602,13 @@ def main(spark, dbutils):
                         old, row, fields)
                     event_rows.append((key, "UPDATED", fetched_at, fields,
                                        old_value, new_value))
+                # Independent of content change: expired -> re-observed.
+                # `old` was read before the MERGE, so its status is the
+                # prior status even though staging flips it back.
+                reposted = reposted_event(old, row, fetched_at)
+                if reposted is not None:
+                    reposted_count += 1
+                    event_rows.append(reposted)
                 observation_rows.append((key, fetched_at, row["source"]))
                 skill_rows.extend((key, skill) for skill in row["skills"])
 
@@ -582,9 +621,11 @@ def main(spark, dbutils):
                         [old[col] if col != "duplicate_of_job_key"
                          else duplicate_of for col in CURRENT_COLUMNS[:-1]]
                         + [duplicate_of]))
-                    # status follows duplicate_of; patch staged tuple:
+                    # Status follows duplicate_of, except expired rows
+                    # not re-observed stay expired; patch staged tuple:
                     staged[-1] = tuple(
-                        ("duplicate" if duplicate_of else "active")
+                        staged_status(old.get("status"), duplicate_of,
+                                      reobserved=False)
                         if col == "status" else value
                         for col, value in zip(CURRENT_COLUMNS, staged[-1]))
 
@@ -628,14 +669,16 @@ def main(spark, dbutils):
             detail["batches"].append({
                 "fetched_at": str(fetched_at), "bronze_rows": len(bronze_rows),
                 "silver_jobs": len(batch_by_key), "new": new_count,
-                "updated": updated_count, "events_added": events_added,
+                "updated": updated_count, "reposted": reposted_count,
+                "events_added": events_added,
                 "observations_added": observations_added,
                 "duplicates_in_batch": duplicates,
                 "intra_batch_duplicate_keys": intra_batch_dupes,
                 "quarantined": quarantined, "null_posted_at": null_posted})
             print(f"batch {fetched_at}: bronze={len(bronze_rows)} "
                   f"silver={len(batch_by_key)} new={new_count} "
-                  f"updated={updated_count} duplicates={duplicates} "
+                  f"updated={updated_count} reposted={reposted_count} "
+                  f"duplicates={duplicates} "
                   f"quarantined={quarantined} null_posted_at={null_posted}")
     except Exception as exc:
         status = "failed"

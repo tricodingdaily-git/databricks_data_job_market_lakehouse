@@ -19,9 +19,15 @@ demand, companies hiring, new/expired/reposted jobs, trends over time.
 > deferred by circuit breaker, completeness 62.5%, duration 14m25s,
 > kept 258, upload clean to hour=15 partition, tables untouched.
 > Conclusion: pacing was not the cause — GitHub runner IP limiting at
-> Workday. Fallback decision pending (shard Workday across runs vs
-> accept partial coverage with expiry guard) before Phase 5
-> scheduling + expiry. Earlier
+> Workday. User accepted partial Workday coverage (no sharding) and
+> approved Phase 5 (schedule + expiry) 22 Dec 2026; building:
+> expiry notebook `notebooks/02b_expire_jobs.py` (expire only after
+> source succeeded 2 consecutive runs absent + 48h; 429/deferred
+> never counts against a job), `REPOSTED` patch in silver, DQ
+> recalibration (freshness warn >7h/fail >13h, source completeness
+> split non-Workday/overall, 18 checks). Lakeflow Job + GitHub cron
+> not yet enabled; synthetic expiry tests + manual job run loading
+> `hour=15` come before schedules go on. Earlier
 > data proofs: Phase 0d projected 320 kept jobs, all five GO criteria
 > pass. Reports: `phase0b-data-proof-report.md`,
 > `phase0c-gcc-hyderabad-report.md`,
