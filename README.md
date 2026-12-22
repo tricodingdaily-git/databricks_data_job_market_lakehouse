@@ -14,8 +14,11 @@ demand, companies hiring, new/expired/reposted jobs, trends over time.
 > Rerun proof +0 rows; test-schema proof passed and was dropped.
 > Workflow manual-only, no cron yet (32 Workday sources rate-limited
 > HTTP 429 from the runner; pacing fix planned before scheduling).
-> Next: Phase 4 gold + DQ + dashboard (plan prepared, approval
-> pending). Earlier
+> Phase 4 approved 22 Dec 2026 and building: gold + DQ notebook
+> (`notebooks/03_build_gold_dq.py`, 17 DQ checks, canonical-only,
+> expiry deferred to Phase 5) and AI/BI dashboard spec
+> (`dashboard/`) prepared locally, pending manual run + dashboard
+> build/verification in Databricks. Earlier
 > data proofs: Phase 0d projected 320 kept jobs, all five GO criteria
 > pass. Reports: `phase0b-data-proof-report.md`,
 > `phase0c-gcc-hyderabad-report.md`,
