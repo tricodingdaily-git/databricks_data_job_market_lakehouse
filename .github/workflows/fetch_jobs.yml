@@ -1,7 +1,8 @@
 name: fetch-jobs
 
-# Phase 1: manual only. Schedule is enabled in Phase 2 after the first
-# manual fetch lands files in the Databricks Volume and is verified.
+# Phase 2: manual only (one proof fetch uploading to the Databricks
+# Volume). Enabling the 6-hourly schedule is a separate approval after
+# the manual run lands files and is verified.
 on:
   workflow_dispatch: {}
   # schedule:
@@ -23,10 +24,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # Portal adapters (Workday/Oracle/Eightfold) use requests; the
+      # ubuntu runner does not guarantee it, so install explicitly.
+      - name: Install requests
+        run: python -m pip install "requests>=2.32,<3"
       - name: Run tests
         run: python -m unittest discover -s tests -v
-      - name: Fetch jobs (dry-run in Phase 1; upload added in Phase 2)
-        run: python fetcher/fetch_jobs.py --dry-run --out out
+      - name: Fetch jobs and upload to Databricks Volume
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python fetcher/fetch_jobs.py --upload --out out
       - name: Upload manifest artifact (audit copy)
         if: always()
         uses: actions/upload-artifact@v4
